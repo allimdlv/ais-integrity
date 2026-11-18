@@ -65,9 +65,11 @@ well its detections work.
   - Week 6 field test in Manila is not viable as planned. Decision pending (see roadmap).
 - **aisstream.io handshake latency varies:** 2.5 s to ~15 s on 2026-11-19. Recorder default
   `--open-timeout` is 30 s.
-- **Git:** local repo initialized 2026-11-18 at `~/ais-integrity` (branch `main`), no remote.
-  Week 0 in progress: src layout, tests (54 passing), README stub, connection log, trackable-
-  vessel verdict done; GitHub repo not created.
+- **Git/GitHub:** local repo at `~/ais-integrity` (branch `main`) pushed 2026-11-19 to
+  **private** `github.com/allimdlv/ais-integrity` (`origin`, tracking `origin/main`).
+  Commits use the GitHub no-reply email (repo-local `user.email`); history never contained
+  `.env`, data or `.venv`. Week 0 complete: src layout, 54 tests, README stub, connection log,
+  trackable-vessel verdict.
 - **Warning:** the home directory `/home/allimdv` is itself a separate git repo (remote
   `allimdlv/allimdv`) that tracks credentials and shell history. Never run git commands for
   this project outside `~/ais-integrity`; always check `git rev-parse --show-toplevel`.
@@ -122,7 +124,7 @@ ship broadcast. `MetaData` is the service's summary.
 
 | Week | Goal |
 | --- | --- |
-| 0 | Repo foundation: structure, tests, git, private GitHub repo (current task) |
+| 0 | Repo foundation: structure, tests, git, private GitHub repo (done 2026-11-19) |
 | 1 | Load one NOAA Marine Cadastre daily CSV for one port area, plot the tracks |
 | 2 | Attack injector: labeled synthetic attacks (teleport, MMSI clone, invalid MMSI, position on land). Spoofed messages generated as real NMEA with pyais's encoder, then decoded |
 | 3 | Detections 1–3 |
