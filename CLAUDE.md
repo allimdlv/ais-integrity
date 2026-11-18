@@ -53,9 +53,16 @@ well its detections work.
 - **Thinning estimate is weak evidence:** it comes from ~2 minutes in one area. Measure the
   per-vessel inter-report interval distribution (median, p95) on a 30+ minute run before
   tuning any time-based threshold.
-- **Manila Bay:** a short earlier run (2026-11-11, 0.22 h) in `data/check_manila/` gave
-  5 messages from 3 vessels: verdict WEAK. The full 30-minute check has not been run yet.
-  If it is also WEAK, the Week 6 field test needs a different area or a fallback plan.
+- **Manila Bay coverage is very sparse on aisstream.io.** Two runs:
+  - 2026-11-11, 13 min (`data/check_manila/`): 5 messages, 3 vessels.
+  - 2026-11-18 16:xx UTC, 30 min (`data/manila_30min/`): 9 messages, 6 vessels
+    (8 PositionReport, 1 ShipStaticData). Per-vessel gaps 3.3 / 8.0 / 8.9 min; 4 of 6 vessels
+    reported only once. All positions within ~8 km, consistent with one nearby receiver.
+  - `ais-summary` said THIN, but only because of the 0.5 h floor (6 / 0.5 = 12 ≥ 10). In
+    practice this is too sparse to build tracks. The verdict metric needs revisiting.
+  - Week 6 field test in Manila is not viable as planned. Decision pending (see roadmap).
+- **aisstream.io handshake latency varies:** 2.5 s to ~15 s on 2026-11-19. Recorder default
+  `--open-timeout` is 30 s.
 - **Git:** local repo initialized 2026-11-18 at `~/ais-integrity` (branch `main`), no remote.
   Week 0 in progress: src layout, tests (34 passing), README stub done; GitHub repo not created.
 - **Warning:** the home directory `/home/allimdv` is itself a separate git repo (remote
