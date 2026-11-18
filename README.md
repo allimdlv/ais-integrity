@@ -14,8 +14,11 @@ attack data is synthetic and injected in software.
 Week 0 of 6: repository foundation. What exists today:
 
 - `ais-record`: records live AIS from aisstream.io to local JSON Lines files.
-- `ais-summary`: coverage report on recorded files (message types, unique vessels, time span,
-  and a rough GOOD / THIN / WEAK verdict).
+  It also logs when the connection was up (`connections.jsonl`), so feed outages are not
+  mistaken for vessels going silent.
+- `ais-summary`: coverage report on recorded files: observed time, report intervals per
+  vessel, and how many vessels have enough position reports to form a track. The verdict
+  (GOOD / THIN / WEAK / INSUFFICIENT) uses judgment-call thresholds, not a standard.
 
 No detections exist yet, and there are no results to report.
 

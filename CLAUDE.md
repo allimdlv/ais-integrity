@@ -42,29 +42,32 @@ well its detections work.
 | `data/` | Raw recordings. Git-ignored. Contains `test_sg/` and `check_manila/` |
 
 ### Results so far
-- **Singapore Strait test (2026-11-11), 2.1 min:** 101 messages, 94 unique vessels
-  (74 PositionReport, 21 ShipStaticData, 5 StandardClassBPositionReport). Setup confirmed working.
-  Note: `data/test_sg/` now holds 195 messages / 152 vessels over 0.32 h, so more than one run
-  was appended to it. Record future runs into separate `--out` folders.
-- **Key finding:** the free aisstream.io feed is heavily thinned, at about 1 report per vessel
-  per ~2 minutes, versus a real Class A rate of one every 2 to 10 seconds underway. Detections
-  must tolerate multi-minute gaps between fixes on this source, or they will produce false
-  positives (fake "teleports" and "dark gaps").
-- **Thinning estimate is weak evidence:** it comes from ~2 minutes in one area. Measure the
-  per-vessel inter-report interval distribution (median, p95) on a 30+ minute run before
-  tuning any time-based threshold.
+- **Singapore Strait (2026-11-11), `data/test_sg/`:** two separate ~2-minute runs appended to
+  one file, 15.4 min apart (12:28–12:30 and 12:46–12:48 UTC). 195 messages, 152 unique
+  vessels, 153 position reports: almost every vessel was seen exactly once per run. Setup works.
+  Only ~4 min of real observation, so no coverage verdict is possible from it.
+- **Feed thinning (corrected 2026-11-19):** the earlier claim of "about 1 report per vessel per
+  ~2 minutes" is NOT supported. The data only shows most vessels appear once in a 2-minute
+  window; the true per-vessel interval is unknown and may be much longer. Compare a real
+  Class A rate of one every 2 to 10 seconds underway. Detections must still tolerate long gaps
+  on this source. Next measurement: a 30-minute Singapore run with the connection log, for a
+  real median/p95 report interval.
+- **Lesson already seen in our own data:** concatenating the two Singapore runs made vessels
+  look like they reported 16.6 min apart. That gap was the recorder being off, not the ships.
+  This is exactly the fake "dark gap" the connection log (`connections.jsonl`) now prevents.
 - **Manila Bay coverage is very sparse on aisstream.io.** Two runs:
   - 2026-11-11, 13 min (`data/check_manila/`): 5 messages, 3 vessels.
   - 2026-11-18 16:xx UTC, 30 min (`data/manila_30min/`): 9 messages, 6 vessels
     (8 PositionReport, 1 ShipStaticData). Per-vessel gaps 3.3 / 8.0 / 8.9 min; 4 of 6 vessels
     reported only once. All positions within ~8 km, consistent with one nearby receiver.
-  - `ais-summary` said THIN, but only because of the 0.5 h floor (6 / 0.5 = 12 ≥ 10). In
-    practice this is too sparse to build tracks. The verdict metric needs revisiting.
+  - The old `ais-summary` said THIN only because of a 0.5 h floor (6 / 0.5 = 12 ≥ 10). The
+    verdict was redesigned 2026-11-19 (trackable vessels); it now says WEAK, 0 trackable.
   - Week 6 field test in Manila is not viable as planned. Decision pending (see roadmap).
 - **aisstream.io handshake latency varies:** 2.5 s to ~15 s on 2026-11-19. Recorder default
   `--open-timeout` is 30 s.
 - **Git:** local repo initialized 2026-11-18 at `~/ais-integrity` (branch `main`), no remote.
-  Week 0 in progress: src layout, tests (34 passing), README stub done; GitHub repo not created.
+  Week 0 in progress: src layout, tests (54 passing), README stub, connection log, trackable-
+  vessel verdict done; GitHub repo not created.
 - **Warning:** the home directory `/home/allimdv` is itself a separate git repo (remote
   `allimdlv/allimdv`) that tracks credentials and shell history. Never run git commands for
   this project outside `~/ais-integrity`; always check `git rev-parse --show-toplevel`.
@@ -87,17 +90,26 @@ well its detections work.
   (default `data/raw`), so always pass `--out data/<name>` to stay inside the ignored folder.
 - Validates the bounding box (catches swapped lat/lon). Skips and counts malformed frames.
 - Load the key with `set -a; source .env; set +a`. Never type it on the command line.
+- Writes `<out>/connections.jsonl`: session_start, connected, disconnected (reason, expected),
+  connect_failed, session_end, each with UTC time. Never contains the key. `connections.py`
+  turns it into connected windows (`connected_windows`, `is_connected`) so analysis can
+  exclude outages. "Connected" means the socket was open, not that data was flowing.
 - Prints a status line every 60 s and a summary on exit. `--minutes N` stops automatically.
 - Reconnects with exponential backoff (2 s up to 60 s). Ctrl+C or SIGTERM stops cleanly.
+- Handshake timeout `--open-timeout`, default 30 s (the service has taken ~15 s).
 - Service limits: max 3 connections per account/IP, at most 1 subscription update per second,
   no SLA, no replay of missed messages, browser connections not allowed.
 
 ### `summary.py` (`ais-summary`)
-- Reads every `*.jsonl` in a folder (default `data/raw`).
-- Reports: message counts by type, unique MMSIs, time span, average messages per hour,
+- Reads `ais_*.jsonl` in a folder (default `data/raw`), plus `connections.jsonl` if present.
+- Reports: message counts by type, unique MMSIs, observed time, longest fleet-wide silence,
+  position reports, trackable vessels, per-vessel report interval (median, p95 nearest-rank),
   lat/lon spread, top 10 vessels.
-- Verdict from unique vessels per hour: GOOD ≥ 40, THIN 10–39, WEAK < 10. These thresholds are
-  rough judgment calls, not a standard.
+- Observed time = connected time from the log; for old recordings without a log, the
+  first-to-last message span (which can be badly wrong if runs were appended).
+- Trackable vessel = ≥ 5 position reports (PositionReport, Class B types; not static data).
+- Verdict from trackable vessels per observed hour: GOOD ≥ 20, THIN 5–19, WEAK < 5;
+  INSUFFICIENT under 15 min observed. Thresholds are judgment calls, not a standard.
 - Reads `latitude`/`longitude` from `MetaData`, lowercase or capitalized.
 
 ### Message envelope (aisstream.io)
