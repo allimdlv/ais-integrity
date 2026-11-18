@@ -9,7 +9,8 @@ where it would be saved to shell history):
     ais-record --area ph                           # run until Ctrl+C
     ais-record --bbox 13.4 120.6 13.9 121.3        # custom box: LAT_MIN LON_MIN LAT_MAX LON_MAX
 
-Output: one .jsonl file per UTC hour in ./data/raw/, one JSON message per line.
+Output: one .jsonl file per UTC hour in ./data/raw/, one JSON message per line, plus
+connections.jsonl recording when the feed connection was up (see connections.py).
 Receive-only. This script never transmits anything over RF.
 """
 
@@ -29,6 +30,8 @@ try:
     import websockets
 except ImportError:
     sys.exit('Missing dependency. Run:  pip install -e ".[dev]"')
+
+from ais_integrity.connections import LOG_NAME, ConnectionLog
 
 STREAM_URL = "wss://stream.aisstream.io/v0/stream"
 
@@ -129,55 +132,78 @@ async def record(api_key, bbox, types, out_dir, minutes, stop_event,
                  open_timeout=DEFAULT_OPEN_TIMEOUT):
     stats = Stats()
     out_dir.mkdir(parents=True, exist_ok=True)
+    conn_log = ConnectionLog(out_dir / LOG_NAME)
+    conn_log.event("session_start", bbox=bbox, types=types or "all",
+                   minutes=minutes, open_timeout=open_timeout)
     deadline = time.time() + minutes * 60 if minutes else None
     backoff = 2
+    connected = False
 
     subscription = build_subscription(api_key, bbox, types)
 
-    while not stop_event.is_set():
-        try:
-            # websockets negotiates permessage-deflate compression by default.
-            async with websockets.connect(STREAM_URL, open_timeout=open_timeout) as ws:
-                # Must send the subscription within 3 seconds of connecting.
-                await ws.send(json.dumps(subscription))
-                print(f"Connected. Subscribed to box {bbox}. Writing to {out_dir}/")
-                backoff = 2
-                last_report = time.time()
+    try:
+        while not stop_event.is_set():
+            try:
+                # websockets negotiates permessage-deflate compression by default.
+                async with websockets.connect(STREAM_URL, open_timeout=open_timeout) as ws:
+                    # Must send the subscription within 3 seconds of connecting.
+                    await ws.send(json.dumps(subscription))
+                    connected = True
+                    conn_log.event("connected")
+                    print(f"Connected. Subscribed to box {bbox}. Writing to {out_dir}/")
+                    backoff = 2
+                    last_report = time.time()
+                    stop_reason = "stopped"  # Ctrl+C / SIGTERM unless set otherwise below
 
-                while not stop_event.is_set():
-                    if deadline and time.time() >= deadline:
-                        stop_event.set()
-                        break
-                    try:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=5)
-                    except asyncio.TimeoutError:
-                        pass
-                    else:
-                        msg = parse_frame(raw)
-                        if msg is None:
-                            stats.bad_frames += 1
-                        elif "error" in msg:
-                            print(f"Server error: {msg['error']}")
+                    while not stop_event.is_set():
+                        if deadline and time.time() >= deadline:
+                            stop_reason = "deadline"
                             stop_event.set()
                             break
-                        elif msg.get("MessageType") == "SubscriptionConfirmation":
-                            print("Subscription confirmed by server.")
-                        elif msg.get("MessageType"):
-                            msg["_received_utc"] = datetime.now(timezone.utc).isoformat()
-                            with open(out_path(out_dir), "a", encoding="utf-8") as f:
-                                f.write(json.dumps(msg) + "\n")
-                            stats.add(msg)
+                        try:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=5)
+                        except asyncio.TimeoutError:
+                            pass
+                        else:
+                            msg = parse_frame(raw)
+                            if msg is None:
+                                stats.bad_frames += 1
+                            elif "error" in msg:
+                                print(f"Server error: {msg['error']}")
+                                stop_reason = f"server_error: {msg['error']}"
+                                stop_event.set()
+                                break
+                            elif msg.get("MessageType") == "SubscriptionConfirmation":
+                                print("Subscription confirmed by server.")
+                            elif msg.get("MessageType"):
+                                msg["_received_utc"] = datetime.now(timezone.utc).isoformat()
+                                with open(out_path(out_dir), "a", encoding="utf-8") as f:
+                                    f.write(json.dumps(msg) + "\n")
+                                stats.add(msg)
 
-                    if time.time() - last_report >= 60:
-                        print(stats.line())
-                        last_report = time.time()
+                        if time.time() - last_report >= 60:
+                            print(stats.line())
+                            last_report = time.time()
 
-        except (OSError, websockets.exceptions.WebSocketException) as e:
-            if stop_event.is_set():
-                break
-            print(f"Connection problem: {e!r}. Reconnecting in {backoff}s...")
-            await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, 60)
+                conn_log.event("disconnected", reason=stop_reason, expected=True)
+                connected = False
+
+            except (OSError, websockets.exceptions.WebSocketException) as e:
+                if connected:
+                    conn_log.event("disconnected", reason=repr(e), expected=False)
+                    connected = False
+                else:
+                    conn_log.event("connect_failed", reason=repr(e))
+                if stop_event.is_set():
+                    break
+                print(f"Connection problem: {e!r}. Reconnecting in {backoff}s...")
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 60)
+    finally:
+        # Runs even on an unexpected crash, so the log always shows where the session ended.
+        if connected:
+            conn_log.event("disconnected", reason="session_end", expected=True)
+        conn_log.event("session_end", messages=stats.total, bad_frames=stats.bad_frames)
 
     print(stats.summary())
 

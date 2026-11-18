@@ -117,8 +117,12 @@ def run_record(monkeypatch, tmp_path, frames):
     monkeypatch.setattr(recorder.websockets, "connect", fake_connect)
     asyncio.run(recorder.record(DUMMY_KEY, AREAS["manila"], recorder.DEFAULT_TYPES,
                                 tmp_path, minutes=0, stop_event=asyncio.Event()))
-    lines = [json.loads(l) for f in sorted(tmp_path.glob("*.jsonl")) for l in f.read_text().splitlines()]
+    lines = [json.loads(l) for f in sorted(tmp_path.glob("ais_*.jsonl")) for l in f.read_text().splitlines()]
     return ws, lines
+
+
+def read_events(tmp_path):
+    return [json.loads(l) for l in (tmp_path / "connections.jsonl").read_text().splitlines()]
 
 
 def test_record_saves_messages_skips_confirmation_and_survives_bad_frames(monkeypatch, tmp_path, capsys):
@@ -149,3 +153,60 @@ def test_non_positive_open_timeout_rejected(value):
     with pytest.raises(SystemExit) as exc:
         recorder.main(["--open-timeout", value])
     assert exc.value.code == 2
+
+
+# --- connection log --------------------------------------------------------------------------
+
+def test_connection_log_records_a_clean_session(monkeypatch, tmp_path):
+    run_record(monkeypatch, tmp_path, [b'{"error": "stop"}'])
+    events = read_events(tmp_path)
+    assert [e["event"] for e in events] == ["session_start", "connected", "disconnected", "session_end"]
+    assert events[2]["expected"] is True
+    assert events[2]["reason"].startswith("server_error")
+    assert all("utc" in e for e in events)
+
+
+def test_connection_log_never_contains_the_api_key(monkeypatch, tmp_path):
+    run_record(monkeypatch, tmp_path, [b'{"error": "stop"}'])
+    assert DUMMY_KEY not in (tmp_path / "connections.jsonl").read_text()
+
+
+class DroppingWebSocket(FakeWebSocket):
+    """Delivers its frames, then the connection drops like a real network failure."""
+
+    async def recv(self):
+        if self.frames:
+            return self.frames.pop(0)
+        raise recorder.websockets.exceptions.ConnectionClosedError(None, None)
+
+
+def test_failed_connect_then_drop_then_reconnect_are_all_logged(monkeypatch, tmp_path):
+    attempts = iter([
+        OSError("handshake timed out"),                                       # 1: fails
+        DroppingWebSocket([b'{"MessageType": "PositionReport", "MetaData": {"MMSI": 999000001}}']),
+        FakeWebSocket([b'{"error": "stop"}']),                                # 3: clean stop
+    ])
+
+    def fake_connect(*args, **kwargs):
+        nxt = next(attempts)
+        if isinstance(nxt, Exception):
+            raise nxt
+        return nxt
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(recorder.websockets, "connect", fake_connect)
+    monkeypatch.setattr(recorder.asyncio, "sleep", no_sleep)
+    asyncio.run(recorder.record(DUMMY_KEY, AREAS["manila"], recorder.DEFAULT_TYPES,
+                                tmp_path, minutes=0, stop_event=asyncio.Event()))
+
+    events = read_events(tmp_path)
+    assert [e["event"] for e in events] == [
+        "session_start", "connect_failed",
+        "connected", "disconnected",
+        "connected", "disconnected", "session_end",
+    ]
+    assert "handshake timed out" in events[1]["reason"]
+    assert events[3]["expected"] is False      # the drop
+    assert events[5]["expected"] is True       # the clean stop
