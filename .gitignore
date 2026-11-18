@@ -1,0 +1,25 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+
+# --- Raw AIS recordings: stay local (CLAUDE.md hard rule 3) ---
+data/
+*.jsonl
+
+# --- Python environment and build output ---
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Tool caches ---
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Editor / OS noise (Windows adds Zone.Identifier when files cross into WSL) ---
+*:Zone.Identifier
+.vscode/
+.DS_Store
