@@ -18,11 +18,12 @@ well its detections work.
 - **Audience for the final repo:** security hiring managers, OT/ICS security engineers,
   graduate admissions. Quality bar: clean, tested, honestly evaluated, clearly documented.
 
-## 2. Current status (as of 2026-11-17)
+## 2. Current status (as of 2026-11-18)
 
 ### Environment
 - Windows + **WSL2 Ubuntu 24.04**. Project folder: `~/ais-integrity`.
-- Python 3.12 virtual environment at `.venv/` (`source .venv/bin/activate`). Installed: `websockets`.
+- Python 3.12 virtual environment at `.venv/` (`source .venv/bin/activate`). The package is installed
+  in editable mode with `pip install -e ".[dev]"` (websockets, pytest). Run tests with `pytest`.
 - Conda is also installed. Its `(base)` environment must be **deactivated** for this project
   (`conda deactivate`). Never mix conda and `.venv` packages here.
 - A stale Microsoft SQL Server apt repo was disabled (moved to `~/mssql-repo-backup.list`).
@@ -31,26 +32,39 @@ well its detections work.
 ### Files that exist now
 | File | Purpose |
 | --- | --- |
-| `ais_recorder.py` | Records live AIS from aisstream.io to JSON Lines files |
-| `ais_summary.py` | Coverage report on recorded files, with a GOOD / THIN / WEAK verdict |
+| `src/ais_integrity/recorder.py` | `ais-record` command: records live AIS from aisstream.io to JSON Lines |
+| `src/ais_integrity/summary.py` | `ais-summary` command: coverage report with a GOOD / THIN / WEAK verdict |
+| `tests/` | pytest suite. Synthetic fixtures only; `conftest.py` blocks all network access |
+| `pyproject.toml` | Package metadata, dependencies, `dev` extra, console commands, pytest config |
+| `README.md` | Public-facing stub: purpose, honest status, setup, receive-only statement |
 | `.env` | **SECRET.** Holds `AISSTREAM_API_KEY`. Never read, print, copy or commit it |
-| `.gitignore` | Excludes `.env`, `.venv/`, `data/` (verify `__pycache__/` is also present) |
-| `data/` | Raw recordings. Git-ignored. May contain `test_sg/` and `check_manila/` |
-| `RECORDING_LOG.md` | May exist. Human log of recording runs and observations |
+| `.gitignore` | Excludes secrets, `data/`, `*.jsonl`, `.venv/`, caches, `*:Zone.Identifier` |
+| `data/` | Raw recordings. Git-ignored. Contains `test_sg/` and `check_manila/` |
 
 ### Results so far
 - **Singapore Strait test (2026-11-11), 2.1 min:** 101 messages, 94 unique vessels
   (74 PositionReport, 21 ShipStaticData, 5 StandardClassBPositionReport). Setup confirmed working.
+  Note: `data/test_sg/` now holds 195 messages / 152 vessels over 0.32 h, so more than one run
+  was appended to it. Record future runs into separate `--out` folders.
 - **Key finding:** the free aisstream.io feed is heavily thinned, at about 1 report per vessel
   per ~2 minutes, versus a real Class A rate of one every 2 to 10 seconds underway. Detections
   must tolerate multi-minute gaps between fixes on this source, or they will produce false
   positives (fake "teleports" and "dark gaps").
-- **Manila Bay 30-minute coverage check:** result not yet recorded. Ask Alli for it if needed.
-- **Git/GitHub:** not set up yet.
+- **Thinning estimate is weak evidence:** it comes from ~2 minutes in one area. Measure the
+  per-vessel inter-report interval distribution (median, p95) on a 30+ minute run before
+  tuning any time-based threshold.
+- **Manila Bay:** a short earlier run (2026-11-11, 0.22 h) in `data/check_manila/` gave
+  5 messages from 3 vessels: verdict WEAK. The full 30-minute check has not been run yet.
+  If it is also WEAK, the Week 6 field test needs a different area or a fallback plan.
+- **Git:** local repo initialized 2026-11-18 at `~/ais-integrity` (branch `main`), no remote.
+  Week 0 in progress: src layout, tests (34 passing), README stub done; GitHub repo not created.
+- **Warning:** the home directory `/home/allimdv` is itself a separate git repo (remote
+  `allimdlv/allimdv`) that tracks credentials and shell history. Never run git commands for
+  this project outside `~/ais-integrity`; always check `git rev-parse --show-toplevel`.
 
 ## 3. How the existing scripts work
 
-### `ais_recorder.py`
+### `recorder.py` (`ais-record`)
 - Connects to `wss://stream.aisstream.io/v0/stream` with the `websockets` library
   (permessage-deflate compression is on by default, which the service expects).
 - Sends the subscription **immediately** after connecting. The service closes connections that
@@ -62,13 +76,16 @@ well its detections work.
 - Area presets: `manila`, `batangas`, `cebu`, `ph` (whole archipelago). Or `--bbox`.
 - Skips the server's `SubscriptionConfirmation` (prints it; does not save it).
 - Adds `_received_utc` to each message. Writes one JSON object per line into
-  `data/<out>/ais_YYYYMMDD_HHUTC.jsonl` (one file per UTC hour).
+  `<out>/ais_YYYYMMDD_HHUTC.jsonl` (one file per UTC hour). `--out` is the full folder path
+  (default `data/raw`), so always pass `--out data/<name>` to stay inside the ignored folder.
+- Validates the bounding box (catches swapped lat/lon). Skips and counts malformed frames.
+- Load the key with `set -a; source .env; set +a`. Never type it on the command line.
 - Prints a status line every 60 s and a summary on exit. `--minutes N` stops automatically.
 - Reconnects with exponential backoff (2 s up to 60 s). Ctrl+C or SIGTERM stops cleanly.
 - Service limits: max 3 connections per account/IP, at most 1 subscription update per second,
   no SLA, no replay of missed messages, browser connections not allowed.
 
-### `ais_summary.py`
+### `summary.py` (`ais-summary`)
 - Reads every `*.jsonl` in a folder (default `data/raw`).
 - Reports: message counts by type, unique MMSIs, time span, average messages per hour,
   lat/lon spread, top 10 vessels.
