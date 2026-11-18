@@ -40,6 +40,10 @@ AREAS = {
     "ph": [[4.5, 116.0], [21.5, 127.0]],          # Whole archipelago (rough)
 }
 
+# Seconds to wait for the websocket handshake. The free service sometimes takes ~15 s to
+# answer the upgrade request (measured 2026-11-19), so 10 s caused every attempt to fail.
+DEFAULT_OPEN_TIMEOUT = 30
+
 DEFAULT_TYPES = ["PositionReport", "ShipStaticData",
                  "StandardClassBPositionReport", "ExtendedClassBPositionReport"]
 
@@ -121,7 +125,8 @@ def out_path(out_dir: Path) -> Path:
     return out_dir / f"ais_{hour}UTC.jsonl"
 
 
-async def record(api_key, bbox, types, out_dir, minutes, stop_event):
+async def record(api_key, bbox, types, out_dir, minutes, stop_event,
+                 open_timeout=DEFAULT_OPEN_TIMEOUT):
     stats = Stats()
     out_dir.mkdir(parents=True, exist_ok=True)
     deadline = time.time() + minutes * 60 if minutes else None
@@ -132,7 +137,7 @@ async def record(api_key, bbox, types, out_dir, minutes, stop_event):
     while not stop_event.is_set():
         try:
             # websockets negotiates permessage-deflate compression by default.
-            async with websockets.connect(STREAM_URL, open_timeout=10) as ws:
+            async with websockets.connect(STREAM_URL, open_timeout=open_timeout) as ws:
                 # Must send the subscription within 3 seconds of connecting.
                 await ws.send(json.dumps(subscription))
                 print(f"Connected. Subscribed to box {bbox}. Writing to {out_dir}/")
@@ -184,6 +189,13 @@ def non_negative_float(text: str) -> float:
     return value
 
 
+def positive_float(text: str) -> float:
+    value = float(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError("must be more than 0")
+    return value
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Record live AIS from aisstream.io")
     g = p.add_mutually_exclusive_group()
@@ -195,6 +207,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--minutes", type=non_negative_float, default=0,
                    help="Stop after N minutes (0 = run until Ctrl+C)")
     p.add_argument("--out", default="data/raw", help="Output folder")
+    p.add_argument("--open-timeout", type=positive_float, default=DEFAULT_OPEN_TIMEOUT,
+                   help=f"Seconds to wait for the server handshake (default: {DEFAULT_OPEN_TIMEOUT})")
     p.add_argument("--all-types", action="store_true",
                    help="Record every message type, not just positions + static data")
     args = p.parse_args(argv)
@@ -226,7 +240,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         loop.run_until_complete(
             record(api_key, bbox, types, Path(args.out),
-                   args.minutes, stop_event))
+                   args.minutes, stop_event, open_timeout=args.open_timeout))
     except KeyboardInterrupt:
         pass
     finally:

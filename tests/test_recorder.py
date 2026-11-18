@@ -108,7 +108,13 @@ class FakeWebSocket:
 
 def run_record(monkeypatch, tmp_path, frames):
     ws = FakeWebSocket(frames)
-    monkeypatch.setattr(recorder.websockets, "connect", lambda *a, **k: ws)
+    ws.connect_kwargs = None
+
+    def fake_connect(*args, **kwargs):
+        ws.connect_kwargs = kwargs
+        return ws
+
+    monkeypatch.setattr(recorder.websockets, "connect", fake_connect)
     asyncio.run(recorder.record(DUMMY_KEY, AREAS["manila"], recorder.DEFAULT_TYPES,
                                 tmp_path, minutes=0, stop_event=asyncio.Event()))
     lines = [json.loads(l) for f in sorted(tmp_path.glob("*.jsonl")) for l in f.read_text().splitlines()]
@@ -131,3 +137,15 @@ def test_record_saves_messages_skips_confirmation_and_survives_bad_frames(monkey
     out = capsys.readouterr().out
     assert "1 bad frames" in out
     assert DUMMY_KEY not in out                         # key never printed
+
+
+def test_record_uses_the_default_handshake_timeout(monkeypatch, tmp_path):
+    ws, _ = run_record(monkeypatch, tmp_path, [b'{"error": "stop"}'])
+    assert ws.connect_kwargs["open_timeout"] == recorder.DEFAULT_OPEN_TIMEOUT
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_non_positive_open_timeout_rejected(value):
+    with pytest.raises(SystemExit) as exc:
+        recorder.main(["--open-timeout", value])
+    assert exc.value.code == 2
