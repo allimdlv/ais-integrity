@@ -47,9 +47,12 @@ exhaustive.
 
 ## Inspiration
 
-The project grew out of the author's capstone at the U.S. Coast Guard Academy and their Coast Guard
-background. The aim was to connect cybersecurity with operational technology (OT) and industrial
-control systems (ICS): the systems that monitor and run physical operations.
+The project grew out of the author's Coast Guard background and their capstone at the U.S. Coast
+Guard Academy, which used a software-defined radio to receive AIS signals and show the decoded data
+on a display. That project showed what ships report. This one asks whether those reports make sense.
+
+The wider aim is to connect cybersecurity with operational technology (OT) and industrial control
+systems (ICS): the systems that monitor and run physical operations.
 
 AIS is not an industrial control system. It is a navigation and tracking system, but it raises the
 same question that OT security does: **what happens when people act on data that nobody checked?**
