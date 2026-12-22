@@ -72,13 +72,14 @@ src/ais_integrity/
   recorder.py, connections.py, summary.py    live-feed tools, parked until version 3
   settings.py  reads and checks config.yaml
   loaders/     common record, NOAA loader
+  masking.py   random references in place of ship IDs
   clean/       bad-data checks and counts      (planned)
   inject/      planted fakes and answer key    (planned)
   rules/       detection rules                 (planned)
   score/       results and scorecard           (planned)
   export/      JSON Lines, CSV, GeoJSON        (planned)
-  app/         map and scorecard screen        (planned)
-config.yaml    limits and settings (test area so far)
+  app/         track map (scorecard planned)
+config.yaml    limits and settings (test area, longest gap)
 tests/
 data/          never committed to GitHub
 ```
@@ -115,6 +116,8 @@ data/          never committed to GitHub
 5. **Wording.** Say "position anomaly", never "spoofing", and never accuse a ship.
 6. **Masked ships.** Use random reference numbers (`ship-0187`) in anything public. Don't use a
    plain hash of the ship ID: nine-digit IDs are easy to reverse.
+   Never share `data/private/`, which links references to real IDs. Masking alone is not enough
+   to publish a track: exact times and positions can be matched to the public NOAA file.
 7. **Honesty.** Never invent results. Say when something is untested. Report misses and false
    alarms as clearly as catches. No "AI-powered" claims for rule-based logic.
 8. **GitHub.** The repository stays private. Never change its visibility, force-push, or merge a

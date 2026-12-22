@@ -22,6 +22,8 @@ What exists today:
 
 - `ais-load-noaa`: reads one NOAA daily file, keeps the test area, converts it to a common record
   format and counts every row it leaves out.
+- **Track map:** shows one day of ship tracks with masked ship IDs. Tracks are raw: nothing is
+  cleaned or checked yet.
 
 Two live-feed tools are also here, parked until a later version:
 
@@ -53,6 +55,19 @@ ais-load-noaa data/noaa/ais-2025-06-11.csv.zst
 The download is about 278 MB. The test area is set in `config.yaml`. The command prints the file's
 SHA-256 checksum: if it differs between two people, they are not using the same data.
 
+## Seeing the map
+
+```bash
+streamlit run src/ais_integrity/app/map.py -- data/noaa/ais-2025-06-11.csv.zst
+```
+
+Run it from the project folder. It opens at `http://localhost:8501`, on your computer only, and
+works offline. The optional street map background needs internet.
+
+Ship IDs are replaced with random references. The list linking the two is kept in
+`data/private/`, which is git-ignored: never share it. Masking hides the ID, not the ship, because
+exact times and positions can still be matched to the public NOAA file.
+
 ## Recording live data (optional)
 
 The recorder reads the API key from the `AISSTREAM_API_KEY` environment variable only. Keep the
@@ -74,5 +89,7 @@ never committed or published.
 config.yaml          settings, such as the test area
 src/ais_integrity/   package code: settings, live-feed tools
   loaders/           one file per data source
+  masking.py         random references in place of ship IDs
+  app/               track map
 tests/               pytest suite; synthetic fixtures only, network blocked
 ```
