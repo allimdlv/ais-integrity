@@ -49,7 +49,8 @@ exhaustive.
 
 This project grew out of my Coast Guard background and my team capstone at the U.S. Coast Guard
 Academy, which used a software-defined radio to receive AIS signals. My part was the app: it
-continuously received and decoded the AIS data and plotted it on a live ArcGIS map layer. That app
+continuously received the AIS data, decoded it with the open-source
+[pyais](https://pypi.org/project/pyais/) library, and plotted it on a live ArcGIS map layer. That app
 showed what ships report. This project asks whether those reports make sense.
 
 I also wanted to connect cybersecurity with operational technology (OT) and industrial control
