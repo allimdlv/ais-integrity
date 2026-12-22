@@ -7,3 +7,7 @@ area:
   lat_max: 38.2
   lon_min: -122.6
   lon_max: -121.9
+
+# Two reports from one ship further apart than this are not connected. The map draws no line
+# between them, and the speed rule will count the gap without judging it.
+longest_gap_minutes: 10

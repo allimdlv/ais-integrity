@@ -10,7 +10,9 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "pandas>=2.2",
+    "pydeck>=0.9",
     "pyyaml>=6",
+    "streamlit>=1.50",
     "websockets>=13",
     "zstandard>=0.23",
 ]

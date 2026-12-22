@@ -41,8 +41,7 @@ class Area:
                 and self.lon_min <= longitude <= self.lon_max)
 
 
-def load_area(path: Path) -> Area:
-    """Read the test area from the settings file."""
+def _read(path: Path) -> dict:
     try:
         # safe_load only builds plain values. yaml.load could run code from the file.
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -50,11 +49,26 @@ def load_area(path: Path) -> Area:
         raise SettingsError(f"cannot read {path}: {e.strerror}") from e
     except (yaml.YAMLError, UnicodeDecodeError) as e:
         raise SettingsError(f"{path} is not valid YAML") from e
+    if not isinstance(data, dict):
+        raise SettingsError(f"{path} has no settings in it")
+    return data
 
-    values = data.get("area") if isinstance(data, dict) else None
+
+def load_area(path: Path) -> Area:
+    """Read the test area from the settings file."""
+    values = _read(path).get("area")
     if not isinstance(values, dict):
         raise SettingsError(f"{path} has no 'area' section")
     expected = {"lat_min", "lat_max", "lon_min", "lon_max"}
     if set(values) != expected:
         raise SettingsError(f"area needs exactly these settings: {', '.join(sorted(expected))}")
     return Area(**values)
+
+
+def load_longest_gap(path: Path) -> float:
+    """Read the longest time between two reports that still count as consecutive, in minutes."""
+    value = _read(path).get("longest_gap_minutes")
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value <= 0):
+        raise SettingsError("longest_gap_minutes must be a number above 0")
+    return float(value)

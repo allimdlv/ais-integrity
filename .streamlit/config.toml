@@ -1,0 +1,14 @@
+# The map shows real ship positions, so only this computer can open it.
+[server]
+address = "localhost"
+
+# Streamlit sends usage statistics by default. This project keeps everything local.
+[browser]
+gatherUsageStats = false
+
+# Hides the Deploy button, which would put the app on a public website.
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
