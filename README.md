@@ -22,8 +22,10 @@ What exists today:
 
 - `ais-load-noaa`: reads one NOAA daily file, keeps the test area, converts it to a common record
   format and counts every row it leaves out.
-- **Track map:** shows one day of ship tracks with masked ship IDs. Tracks are raw: nothing is
-  cleaned or checked yet.
+- **Track map:** shows one day of ship tracks with masked ship IDs. Tracks are
+  not checked for anomalies yet.
+- **Data cleaning:** removes reports with no ship or time and exact repeats, and counts them.
+  Odd-looking reports are counted but kept, because they may be real anomalies.
 
 Two live-feed tools are also here, parked until a later version:
 
@@ -90,6 +92,7 @@ config.yaml          settings, such as the test area
 src/ais_integrity/   package code: settings, live-feed tools
   loaders/           one file per data source
   masking.py         random references in place of ship IDs
+  clean/             bad-data checks and counts
   app/               track map
 tests/               pytest suite; synthetic fixtures only, network blocked
 ```

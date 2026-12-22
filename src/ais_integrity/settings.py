@@ -65,10 +65,19 @@ def load_area(path: Path) -> Area:
     return Area(**values)
 
 
-def load_longest_gap(path: Path) -> float:
-    """Read the longest time between two reports that still count as consecutive, in minutes."""
-    value = _read(path).get("longest_gap_minutes")
+def _positive_number(path: Path, name: str) -> float:
+    value = _read(path).get(name)
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or not math.isfinite(value) or value <= 0):
-        raise SettingsError("longest_gap_minutes must be a number above 0")
+        raise SettingsError(f"{name} must be a number above 0")
     return float(value)
+
+
+def load_longest_gap(path: Path) -> float:
+    """Read the longest time between two reports that still count as consecutive, in minutes."""
+    return _positive_number(path, "longest_gap_minutes")
+
+
+def load_speed_limit(path: Path) -> float:
+    """Read the speed limit, in knots."""
+    return _positive_number(path, "speed_limit_knots")

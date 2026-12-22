@@ -17,10 +17,12 @@ import pydeck as pdk
 import streamlit as st
 
 from ais_integrity.app.tracks import build_pieces, summarize_ships
+from ais_integrity.clean import CleanReport, clean_reports
 from ais_integrity.loaders import LoadError
 from ais_integrity.loaders.noaa import LoadReport, load_noaa
 from ais_integrity.masking import DEFAULT_REFS_PATH, MaskingError, mask_ships
-from ais_integrity.settings import Area, SettingsError, load_area, load_longest_gap
+from ais_integrity.settings import (Area, SettingsError, load_area, load_longest_gap,
+                                    load_speed_limit)
 
 ALL_SHIPS = "All ships"
 BLUE = [37, 125, 224]
@@ -40,15 +42,28 @@ PLACES = pd.DataFrame([
 
 @st.cache_data(show_spinner="Loading one day of reports. This takes a few seconds.")
 def load_pieces(path: str, modified: float, area: Area, longest_gap: float,
-                refs_path: str) -> tuple[pd.DataFrame, LoadReport, int]:
-    """Load, mask and join the reports. Real IDs never leave this function.
+                speed_limit: float, refs_path: str
+                ) -> tuple[pd.DataFrame, LoadReport, CleanReport]:
+    """Load, clean, mask and join the reports. Real IDs never leave this function.
 
     Streamlit reruns the whole script on every click, so the result is kept. `modified` is not
     used here, but a changed file gives a new value and so a fresh load.
     """
     table, report = load_noaa(Path(path), area)
-    pieces = build_pieces(mask_ships(table, Path(refs_path)), longest_gap)
-    return pieces, report, report.kept - int(pieces["reports"].sum())
+    kept, cleaning = clean_reports(table, speed_limit)
+    return build_pieces(mask_ships(kept, Path(refs_path)), longest_gap), report, cleaning
+
+
+def cleaning_table(cleaning: CleanReport, speed_limit: float) -> pd.DataFrame:
+    """The cleaning counts in words, one line per check."""
+    return pd.DataFrame([
+        ("No ship ID", cleaning.missing_ship, "Removed"),
+        ("No time", cleaning.missing_time, "Removed"),
+        ("Exact repeat of another report", cleaning.exact_repeat, "Removed"),
+        ("Same ship and time, different place", cleaning.same_time_different_place, "Kept"),
+        (f"Reported speed above {speed_limit:g} knots", cleaning.reported_speed_above_limit,
+         "Kept"),
+    ], columns=["Check", "Reports", "What happened"])
 
 
 def _layers(pieces: pd.DataFrame, name: str, color: list[int], opacity: float,
@@ -94,21 +109,20 @@ def show(path: Path, config: Path = Path("config.yaml"),
     st.title("Ship tracks in San Francisco Bay")
     try:
         area, longest_gap = load_area(config), load_longest_gap(config)
+        speed_limit = load_speed_limit(config)
         modified = path.stat().st_mtime if path.exists() else 0.0
-        pieces, report, not_placed = load_pieces(
-            str(path), modified, area, longest_gap, str(refs_path))
+        pieces, report, cleaning = load_pieces(
+            str(path), modified, area, longest_gap, speed_limit, str(refs_path))
     except (LoadError, MaskingError, SettingsError) as e:
         st.error(str(e))
         return
     if pieces.empty:
-        st.warning(f"{report.source_file} has no reports in this area.")
+        st.warning(f"{report.source_file} has no usable reports in this area.")
         return
 
     ships = summarize_ships(pieces)
-    st.caption(f"{report.source_file} · {report.kept:,} reports · {len(ships):,} ships · "
+    st.caption(f"{report.source_file} · {cleaning.kept:,} reports · {len(ships):,} ships · "
                "times in UTC · ship IDs are masked")
-    if not_placed:
-        st.warning(f"Reports not drawn, because they have no ship ID or no time: {not_placed:,}")
 
     left, right = st.columns([2, 1], vertical_alignment="bottom")
     selected = left.selectbox("Highlight one ship", [ALL_SHIPS, *ships["vessel_ref"]])
@@ -117,8 +131,11 @@ def show(path: Path, config: Path = Path("config.yaml"),
                                       "the area you look at. No ship data is sent.")
     st.pydeck_chart(build_deck(pieces, area, selected, street_map), height=640)
     st.caption(f"A line breaks where a ship was silent for more than {longest_gap:g} minutes. "
-               "A dot is a single report. Tracks are raw: nothing has been cleaned or checked "
-               "for anomalies yet.")
+               "A dot is a single report. Tracks have not been checked for anomalies yet.")
+    with st.expander(f"Data cleaning: {cleaning.received - cleaning.kept:,} of "
+                     f"{cleaning.received:,} reports removed"):
+        st.dataframe(cleaning_table(cleaning, speed_limit), hide_index=True)
+        st.caption("Odd-looking reports are kept, because they may be real anomalies.")
     with st.expander("Ships as a table"):
         st.dataframe(ships, hide_index=True, column_config={
             "vessel_ref": "Ship", "reports": "Reports", "pieces": "Track pieces",

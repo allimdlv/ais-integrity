@@ -96,7 +96,8 @@ def run_screen(tmp_path):
         day.write_bytes(zstandard.ZstdCompressor().compress(text.encode()))
         config = tmp_path / "config.yaml"
         config.write_text("area: {lat_min: 37.4, lat_max: 38.2, lon_min: -122.6, "
-                          "lon_max: -121.9}\nlongest_gap_minutes: 10\n")
+                          "lon_max: -121.9}\nlongest_gap_minutes: 10\n"
+                          "speed_limit_knots: 50\n")
         script = ("from pathlib import Path\nfrom ais_integrity.app.map import show\n"
                   f"show(Path({str(day)!r}), Path({str(config)!r}), "
                   f"Path({str(tmp_path / 'refs.csv')!r}))")
@@ -116,15 +117,18 @@ def test_screen_shows_the_counts_and_no_real_ids(run_screen):
     assert "999000001" not in everything and "TEST SHIP" not in everything
 
 
-def test_screen_says_when_reports_are_not_drawn(run_screen):
+def test_screen_shows_what_cleaning_removed(run_screen):
     screen = run_screen("999000001,2025-06-11 00:00:00,-122.4,37.8,1,2,60,A",
                         ",2025-06-11 00:00:00,-122.4,37.8,1,2,60,A")
-    assert "no ship ID or no time: 1" in screen.warning[0].value
+    assert "1 reports" in screen.caption[0].value
+    assert screen.expander[0].label == "Data cleaning: 1 of 2 reports removed"
+    counts = screen.expander[0].dataframe[0].value
+    assert dict(zip(counts["Check"], counts["Reports"]))["No ship ID"] == 1
 
 
 def test_screen_explains_an_empty_area(run_screen):
     screen = run_screen("999000001,2025-06-11 00:00:00,-80.0,25.0,1,2,60,A")
-    assert "no reports in this area" in screen.warning[0].value
+    assert "no usable reports in this area" in screen.warning[0].value
 
 
 def test_screen_explains_a_missing_file():
