@@ -1,42 +1,131 @@
 # AIS Integrity Checker
 
+A program that flags ship location reports that don't make sense, and measures how often it is
+right, including what it misses and what it flags by mistake.
+
+> **Status: in development (week 2 of 6).** Loading, cleaning and mapping work today. **The
+> detection rule is not built yet, so there are no detection results to report.** This page was
+> last checked against the code on 2026-12-22.
+
+**Contents:** [Background](#background) · [Inspiration](#inspiration) · [How it works](#how-it-works) ·
+[What it does today](#what-it-does-today) · [How to use it](#how-to-use-it) · [Dataset](#dataset) ·
+[Testing plan](#how-it-will-be-tested) · [Scalability](#scalability) · [Limits](#limits) ·
+[Safety and privacy](#safety-and-privacy) · [Sources](#sources)
+
+## Background
+
 Ships broadcast their identity, position and speed by radio through AIS (Automatic Identification
-System), and receivers generally take those reports at face value. This project builds a program
-that flags location reports that don't make sense in **public** vessel-tracking data, and measures
-how often it is right, including its misses and false alarms.
+System). Receivers generally take those reports at face value.
 
-A flag is a **position anomaly**, not an accusation. Faulty equipment, GPS interference, bad data
-and deliberate falsification can look the same, and this tool cannot prove which one happened.
+Suppose a ship reports a position, then one 5 nautical miles away 60 seconds later. It would have
+needed to travel at 300 knots, so something in the data is wrong. The cause could be faulty
+equipment, GPS interference, bad data, two ships sharing an ID, or deliberate falsification. In
+this data, those can all look the same.
 
-**Receive-only.** Nothing in this repository transmits. All fake reports are planted in files.
+So this tool reports a **position anomaly**, with the evidence and the possible causes. It does not
+say why it happened, and it never accuses a ship.
 
-## Status
+### Goals
 
-In development. **No detection rule exists yet, and there are no results to report.**
+1. Flag physically implausible ship movement in public data, with a clear explanation.
+2. Measure the rule honestly: publish misses and false alarms as clearly as catches.
+3. Produce alerts that a cybersecurity analyst can open in the tools they already use.
 
-Version 1 will check one rule: whether the speed needed between two consecutive reports from a
-ship is impossibly high. It will use NOAA Marine Cadastre 2025 daily files for San Francisco Bay,
-with separate days for building, setting the limit and final testing.
+### What already exists
 
-What exists today:
+This is not the first tool of its kind.
 
-- `ais-load-noaa`: reads one NOAA daily file, keeps the test area, converts it to a common record
-  format and counts every row it leaves out.
-- **Track map:** shows one day of ship tracks with masked ship IDs. Tracks are
-  not checked for anomalies yet.
-- **Data cleaning:** removes reports with no ship or time and exact repeats, and counts them.
-  Odd-looking reports are counted but kept, because they may be real anomalies.
+| Project | What it does | How this one differs |
+| --- | --- | --- |
+| [Windward](https://windward.ai/solutions/gps-jamming-resilience/), [Lloyd's List Intelligence](https://www.lloydslistintelligence.com/resources/press/lloyds-list-intelligence-launched-satellite-confirmed-spoofing) | Commercial platforms. Lloyd's List can check a flagged position against satellite images | Small, public-data only, with a test anyone can repeat |
+| [SeaSpoofFinder](https://arxiv.org/html/2602.16257v1) | Looks for groups of ships jumping to the same place. Its authors call the findings hypotheses, not proof | Scores its rule against planted fakes with an answer key |
+| [Track Integrity Lab](https://github.com/AustinOkuno/track-integrity-lab) | The closest project. Tests track checks on simulated traffic | Plants fakes in real ship traffic |
 
-Two live-feed tools are also here, parked until a later version:
+As of December 2026, our search found no public project that scores AIS-only rules on labelled
+fakes placed in real NOAA traffic and maps them to MITRE ATT&CK for ICS. The search was not
+exhaustive.
 
-- `ais-record`: records live AIS from aisstream.io to local JSON Lines files, and logs when the
-  connection was up, so feed outages are not mistaken for vessels going silent.
-- `ais-summary`: coverage report on recorded files. Its GOOD / THIN / WEAK / INSUFFICIENT verdict
-  uses judgment-call thresholds, not a standard.
+## Inspiration
 
-## Setup (Linux / WSL)
+The project grew out of the author's Coast Guard background and their capstone at the U.S. Coast
+Guard Academy, which used a software-defined radio to receive AIS signals and show the decoded data
+on a display. That project showed what ships report. This one asks whether those reports make sense.
 
-Requires Python 3.12 or later.
+The wider aim is to connect cybersecurity with operational technology (OT) and industrial control
+systems (ICS): the systems that monitor and run physical operations.
+
+AIS is not an industrial control system. It is a navigation and tracking system, but it raises the
+same question that OT security does: **what happens when people act on data that nobody checked?**
+
+This is a personal project. It uses only public data and does not represent the views of any coast
+guard, academy, government or employer.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[NOAA daily file] --> B[Load and<br>keep test area]
+    B --> C[Clean<br>and count]
+    C --> D[Mask<br>ship IDs]
+    D --> E[Track map]
+    C -.-> F[Plant fakes<br>in a copy]
+    F -.-> G[Speed rule]
+    C -.-> G
+    G -.-> H[Scorecard]
+    G -.-> I[JSON Lines,<br>CSV, GeoJSON]
+```
+
+Solid arrows work today. Dotted arrows are planned.
+
+**The rule (planned).** For two consecutive reports from one ship, calculate the speed needed to
+travel between them, and flag it if it is above the limit.
+
+| Setting | Starting value |
+| --- | --- |
+| Speed limit | 50 knots, adjusted on the second test day only, then locked |
+| Longest time gap checked | 10 minutes. Longer gaps are counted, not judged |
+| Zero or negative time gap | Skipped and counted |
+| Distance | WGS 84 geodesic, in nautical miles |
+
+**MITRE ATT&CK for ICS (planned).** Alerts can carry a "possible technique if malicious" reference:
+[T1692.002, Unauthorized Message: Reporting Message](https://attack.mitre.org/techniques/T1692/002/)
+or [T0832, Manipulation of View](https://attack.mitre.org/techniques/T0832/). MITRE does not mention
+AIS on either page, so this mapping is an analogy.
+
+## What it does today
+
+| Part | Status |
+| --- | --- |
+| Load a NOAA daily file and count every row left out | Working |
+| Clean: remove unusable reports and exact repeats, count odd ones | Working |
+| Mask ship IDs with random references | Working |
+| Map one day of tracks | Working |
+| Speed rule | Planned, week 3 |
+| Planted fakes, scorecard, exports | Planned, week 4 |
+| Final test and hand check of flags | Planned, week 5 |
+
+**First real run, on the 2025-06-11 file.** These counts describe the data. They are not detection
+results.
+
+| Count | Reports |
+| --- | --- |
+| Rows in the file | 9,295,220 |
+| Inside San Francisco Bay | 161,144, from 449 ships |
+| Removed as exact repeats | 21 |
+| Removed for having no ship ID or time | 0 |
+| **Kept after cleaning** | **161,123** |
+| Kept but odd: same ship and time, different place | 4 |
+| Kept but odd: reported speed above 50 knots | 11 |
+
+Odd reports are counted but kept on purpose. They may be the anomalies this project looks for, and
+quietly deleting them would make the results look better than they are.
+
+## How to use it
+
+You need Linux or WSL, Python 3.12 or later, and about 1 GB of free space. Clone this repository,
+then run every command from the project folder.
+
+**1. Install and test**
 
 ```bash
 python3.12 -m venv .venv
@@ -45,36 +134,48 @@ pip install -e ".[dev]"
 pytest
 ```
 
-## Loading a NOAA file
+**2. Download one day of data** (about 278 MB)
 
 ```bash
 mkdir -p data/noaa
 curl -f -o data/noaa/ais-2025-06-11.csv.zst \
   https://noaaocm.blob.core.windows.net/ais/csv2/csv2025/ais-2025-06-11.csv.zst
+```
+
+**3. Load it and see the counts**
+
+```bash
 ais-load-noaa data/noaa/ais-2025-06-11.csv.zst
 ```
 
-The download is about 278 MB. The test area is set in `config.yaml`. The command prints the file's
-SHA-256 checksum: if it differs between two people, they are not using the same data.
+This prints counts only, never ship names or IDs. It also prints the file's SHA-256 checksum. If
+yours differs from the one below, you have a different file and your counts may not match.
 
-## Seeing the map
+```text
+2acf7db69afba25f53024e3eaaceeb76916273a7d06c0de96997a2cc559a5b05
+```
+
+**4. Open the map**
 
 ```bash
 streamlit run src/ais_integrity/app/map.py -- data/noaa/ais-2025-06-11.csv.zst
 ```
 
-Run it from the project folder. It opens at `http://localhost:8501`, on your computer only, and
-works offline. The optional street map background needs internet.
+It opens at `http://localhost:8501`, on your computer only, and works offline. The optional street
+map background needs internet: it asks the map company CARTO for the area you are looking at.
 
-Ship IDs are replaced with random references. The list linking the two is kept in
-`data/private/`, which is git-ignored: never share it. Masking hides the ID, not the ship, because
-exact times and positions can still be matched to the public NOAA file.
+**Settings** are in [`config.yaml`](config.yaml): the test area, the longest time gap and the speed
+limit.
 
-## Recording live data (optional)
+<details>
+<summary><b>Optional: live-feed tools</b> (parked until version 3)</summary>
 
-The recorder reads the API key from the `AISSTREAM_API_KEY` environment variable only. Keep the
-key in a git-ignored `.env` file (`AISSTREAM_API_KEY=...`) and load it into your shell without
-typing it, so it never lands in shell history:
+`ais-record` saves live AIS from aisstream.io to local files. `ais-summary` reports how good the
+coverage was. Its GOOD / THIN / WEAK / INSUFFICIENT verdict uses judgment-call thresholds, not a
+standard. Version 1 does not use either tool.
+
+The recorder reads its API key only from the `AISSTREAM_API_KEY` environment variable. Keep the key
+in a git-ignored `.env` file (`AISSTREAM_API_KEY=...`), so it never lands in your shell history:
 
 ```bash
 set -a; source .env; set +a
@@ -82,17 +183,128 @@ ais-record --area manila --minutes 30 --out data/check_manila
 ais-summary data/check_manila
 ```
 
-Raw recordings stay in `data/` (git-ignored) and may contain real vessel identities. They are
-never committed or published.
+Recordings and `ais-summary` output contain real ship identities. Keep both on your computer.
 
-## Layout
+</details>
 
-```
-config.yaml          settings, such as the test area
-src/ais_integrity/   package code: settings, live-feed tools
+## Dataset
+
+**Source:** [NOAA Marine Cadastre, Nationwide AIS 2025](https://www.fisheries.noaa.gov/inport/item/77594),
+collected by U.S. Coast Guard land-based receivers. There is one compressed CSV per UTC day, thinned
+to about one report per ship per minute.
+
+**Area:** San Francisco Bay, latitude 37.4 to 38.2 and longitude -122.6 to -121.9. Its fast ferries
+make false alarms a fair test.
+
+**Three days, fixed before any code was built on them:**
+
+| Day | Used for |
+| --- | --- |
+| 2025-06-11 | Building the code |
+| 2025-08-13 | Setting the speed limit, which is then locked |
+| 2025-10-15 | The final test, run once. Not opened until the limit is locked |
+
+A rule graded on the data it was tuned on looks better than it is, so the final day plays no part in
+building or tuning.
+
+**What the data can't show:** NOAA removes invalid ship IDs and corrects some identity fields, so
+this project makes no claims about identity tampering. All three days are Wednesdays from June to
+October, so the results won't show how the rule does on weekends or in winter.
+
+## How it will be tested
+
+Nothing in this section has been run yet.
+
+- **Planted fakes:** jumps of 0.25, 0.5, 1, 2, 5, 10 and 20 nautical miles in a copy of the data,
+  with an answer key and a fixed random seed.
+- **A test that can fail:** at the typical 70-second gap for moving ships, 50 knots is only about 1
+  nautical mile. Most smaller jumps should be missed, and the scorecard will show that.
+- **What gets reported:** the share caught at each jump size, false alarms per ship per day, a hand
+  check of 50 flags (or all, if fewer), bad data removed, and what was missed and why.
+- **Known weakness:** real NOAA traffic is unlabelled, not proven clean. Some "false alarms" may be
+  real anomalies.
+
+There is no target score. A weak result that is well explained still counts.
+
+## Scalability
+
+**Measured:** loading the full 9.3-million-row file for 2025-06-11 took about 16 seconds and 242 MB
+of memory, in one run on a 4-core cloud machine. That run kept only the Bay's 161,144 reports.
+Loading a larger area, or many days at once, has not been tested.
+
+**Expected, not tested:** more data is the easier problem. False alarms are the harder one.
+
+- 10,000 ships reporting once a minute make 14.4 million reports a day.
+- At one false alarm per 100 ships per day, those ships would still give an analyst 100 alerts a day
+  to check.
+
+**Built to grow:** each data source has its own loader, and every loader produces the same common
+record. A new source needs a new loader, not new rules.
+
+| Stage | What it needs | What must be proven first |
+| --- | --- | --- |
+| **Lab** (version 1) | A laptop and files | Results repeat |
+| **Shadow mode** | One live source, a small server | False alarms are low enough to review |
+| **Pilot** | One site, an analyst screen, a security tool connection | Trained users find it useful |
+| **Operational** | Several sites, shared database, backups | Owner, funding, approval, security review |
+
+Only the lab stage is being built. In any real use, the tool advises and a trained person decides.
+
+### Roadmap
+
+| Version | Adds |
+| --- | --- |
+| **1. Tested checker** (now) | One rule, planted fakes, scorecard, map, three export formats |
+| **2. Analyst tool** | Alert review screen, Wazuh or Elastic connection, second rule, comparison of nearby ships |
+| **3. Live trial** | A live source, with no one acting on the results |
+
+Demand is unproven: we found no source showing security teams asking for AIS alerts. Two or three
+analysts should review sample alerts before version 2 is built.
+
+## Limits
+
+- It can show that a report doesn't make sense. It cannot show why, or where the ship really was.
+- One rule won't catch small jumps, slow drifts or false identities.
+- It works on past data only, not live traffic.
+- It is rule-based. It uses no machine learning.
+
+## Safety and privacy
+
+- **Receive-only.** Nothing here transmits. All fakes stay in files.
+- **Public data only.** Data files and keys are never committed.
+- **Masking hides the ID, not the ship.** Ships appear as random references such as `ship-0187`, but
+  exact times and positions can still be matched to NOAA's public file. Don't publish real tracks.
+- **Never share `data/private/`.** It links the references to real IDs.
+- **Input is not trusted.** The loader checks values, and stops on damaged or incomplete files.
+
+## Project layout
+
+```text
+config.yaml          settings: test area, longest time gap, speed limit
+src/ais_integrity/
   loaders/           one file per data source
-  masking.py         random references in place of ship IDs
   clean/             bad-data checks and counts
+  masking.py         random references in place of ship IDs
   app/               track map
-tests/               pytest suite; synthetic fixtures only, network blocked
+  settings.py        reads and checks config.yaml
+  recorder.py, connections.py, summary.py    live-feed tools (parked)
+tests/               made-up data only, network blocked
+data/                your downloads, never committed
 ```
+
+Main tools: Python, pandas, zstandard, Streamlit, pydeck and pytest.
+
+## Sources
+
+Checked in December 2026. Claims about other projects are their authors' own.
+
+- NOAA Office for Coastal Management, [Nationwide Automatic Identification System 2025](https://www.fisheries.noaa.gov/inport/item/77594)
+- Winkel, Willems, O'Driscoll and Fernandez-Hernandez, [SeaSpoofFinder: Potential GNSS Spoofing Event Detection Using AIS](https://arxiv.org/html/2602.16257v1)
+- [Track Integrity Lab](https://github.com/AustinOkuno/track-integrity-lab)
+- [Windward, GPS jamming](https://windward.ai/solutions/gps-jamming-resilience/)
+- [Lloyd's List Intelligence, satellite-confirmed detection](https://www.lloydslistintelligence.com/resources/press/lloyds-list-intelligence-launched-satellite-confirmed-spoofing)
+- MITRE ATT&CK for ICS: [T1692.002](https://attack.mitre.org/techniques/T1692/002/), [T0832](https://attack.mitre.org/techniques/T0832/), [April 2026 update](https://attack.mitre.org/resources/updates/updates-april-2026/)
+
+## License
+
+No license has been chosen yet, so no permission to reuse the code is given.
