@@ -47,10 +47,10 @@ exhaustive.
 
 ## Inspiration
 
-This project grew out of my Coast Guard background and my capstone at the U.S. Coast Guard Academy.
-For the capstone, I worked with a software-defined radio that received AIS signals and showed the
-decoded data on a display. That project showed what ships report. This one asks whether those reports
-make sense.
+This project grew out of my Coast Guard background and my team capstone at the U.S. Coast Guard
+Academy, which used a software-defined radio to receive AIS signals. My part was the app: it
+continuously received and decoded the AIS data and plotted it on a live ArcGIS map layer. That app
+showed what ships report. This project asks whether those reports make sense.
 
 I also wanted to connect cybersecurity with operational technology (OT) and industrial control
 systems (ICS): the systems that monitor and run physical operations. AIS is not an industrial control
