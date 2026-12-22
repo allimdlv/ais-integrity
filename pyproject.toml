@@ -9,7 +9,10 @@ description = "Flag ship location reports that don't make sense in public AIS da
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "pandas>=2.2",
+    "pyyaml>=6",
     "websockets>=13",
+    "zstandard>=0.23",
 ]
 
 [project.optional-dependencies]
@@ -18,6 +21,7 @@ dev = [
 ]
 
 [project.scripts]
+ais-load-noaa = "ais_integrity.loaders.noaa:main"
 ais-record = "ais_integrity.recorder:main"
 ais-summary = "ais_integrity.summary:main"
 

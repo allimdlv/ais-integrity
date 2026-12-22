@@ -18,7 +18,12 @@ Version 1 will check one rule: whether the speed needed between two consecutive 
 ship is impossibly high. It will use NOAA Marine Cadastre 2025 daily files for San Francisco Bay,
 with separate days for building, setting the limit and final testing.
 
-What exists today are two live-feed tools, parked until a later version:
+What exists today:
+
+- `ais-load-noaa`: reads one NOAA daily file, keeps the test area, converts it to a common record
+  format and counts every row it leaves out.
+
+Two live-feed tools are also here, parked until a later version:
 
 - `ais-record`: records live AIS from aisstream.io to local JSON Lines files, and logs when the
   connection was up, so feed outages are not mistaken for vessels going silent.
@@ -35,6 +40,18 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```
+
+## Loading a NOAA file
+
+```bash
+mkdir -p data/noaa
+curl -f -o data/noaa/ais-2025-06-11.csv.zst \
+  https://noaaocm.blob.core.windows.net/ais/csv2/csv2025/ais-2025-06-11.csv.zst
+ais-load-noaa data/noaa/ais-2025-06-11.csv.zst
+```
+
+The download is about 278 MB. The test area is set in `config.yaml`. The command prints the file's
+SHA-256 checksum: if it differs between two people, they are not using the same data.
 
 ## Recording live data (optional)
 
@@ -54,6 +71,8 @@ never committed or published.
 ## Layout
 
 ```
-src/ais_integrity/   package code (recorder, connection log, summary)
+config.yaml          settings, such as the test area
+src/ais_integrity/   package code: settings, live-feed tools
+  loaders/           one file per data source
 tests/               pytest suite; synthetic fixtures only, network blocked
 ```

@@ -1,0 +1,214 @@
+"""
+Load one NOAA Marine Cadastre 2025 daily file and keep only the test area.
+
+Usage:
+    ais-load-noaa data/noaa/ais-2025-06-11.csv.zst
+
+Prints counts only, never ship names or IDs.
+
+This step only decides whether a line can be read and whether it is inside the area. Judging
+whether a readable value is *plausible* is the cleaning step's job, not this one's.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import math
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Iterator
+
+import pandas as pd
+import zstandard
+
+from ais_integrity.loaders import COMMON_COLUMNS, LoadError
+from ais_integrity.settings import Area, SettingsError, load_area
+
+SOURCE_NAME = "noaa-marine-cadastre"
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+CHUNK_BYTES = 1024 * 1024
+MAX_LINE_BYTES = 64 * 1024  # real lines are about 100 bytes
+
+# Columns are looked up by name, never by position: NOAA renamed and reordered them for 2025,
+# and longitude now comes before latitude.
+REQUIRED_COLUMNS = ["mmsi", "base_date_time", "longitude", "latitude", "sog", "cog",
+                    "vessel_type"]
+
+
+@dataclass
+class LoadReport:
+    """Where every line went. The four line counts always add up to rows_read."""
+
+    source_file: str
+    sha256: str
+    rows_read: int = 0          # lines after the header
+    malformed: int = 0          # wrong number of columns or broken quoting
+    unusable_position: int = 0  # latitude or longitude missing, not a number, or off the globe
+    outside_area: int = 0
+    kept: int = 0
+    # Counted among kept lines. The value is stored as missing and the line stays.
+    unreadable_values: int = 0
+
+
+def _decompress(path: Path) -> Iterator[bytes]:
+    """Yield the decompressed file in pieces, so the whole file never sits in memory.
+
+    Raises LoadError if the file is damaged or stops early. An interrupted download would
+    otherwise look like a quiet day with fewer ships.
+    """
+    with open(path, "rb") as f:
+        frame = zstandard.ZstdDecompressor().decompressobj()
+        finished = False
+        while data := f.read(CHUNK_BYTES):
+            while data:
+                if finished:  # another compressed frame follows the last one
+                    frame = zstandard.ZstdDecompressor().decompressobj()
+                try:
+                    yield frame.decompress(data)
+                except zstandard.ZstdError as e:
+                    raise LoadError(f"{path.name} is damaged or not a .zst file") from e
+                finished = frame.eof
+                data = frame.unused_data if finished else b""
+        if not finished:
+            raise LoadError(f"{path.name} is incomplete. Download it again.")
+
+
+def _lines(path: Path) -> Iterator[str]:
+    pending = b""
+    for piece in _decompress(path):
+        *complete, pending = (pending + piece).split(b"\n")
+        if len(pending) > MAX_LINE_BYTES:
+            raise LoadError(f"{path.name} has an impossibly long line. Is it a CSV file?")
+        for line in complete:
+            yield line.decode("utf-8", errors="replace").rstrip("\r")
+    if pending:  # last line without a line ending
+        yield pending.decode("utf-8", errors="replace").rstrip("\r")
+
+
+def _split(line: str) -> list[str] | None:
+    """Split one CSV line into fields. None if its quoting is broken.
+
+    Each line is parsed by itself. With a normal CSV reader, one stray quote mark could swallow
+    the lines after it, silently losing reports.
+    """
+    if '"' not in line:
+        return line.split(",")
+    try:
+        return next(csv.reader([line], strict=True))
+    except csv.Error:
+        return None
+
+
+def _number(text: str) -> float | None:
+    """A finite number, or None. float() also accepts 'nan' and 'inf', which are not usable."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _time(text: str) -> datetime | None:
+    try:
+        return datetime.strptime(text, TIME_FORMAT)
+    except ValueError:
+        return None
+
+
+def load_noaa(path: Path, area: Area) -> tuple[pd.DataFrame, LoadReport]:
+    """Return the area's reports as common records, sorted by ship and time, plus the counts."""
+    try:
+        with open(path, "rb") as f:
+            sha256 = hashlib.file_digest(f, "sha256").hexdigest()
+    except OSError as e:
+        raise LoadError(f"cannot read {path}: {e.strerror}") from e
+    report = LoadReport(source_file=path.name, sha256=sha256)
+
+    lines = _lines(path)
+    header = _split(next(lines, "")) or []
+    missing = [c for c in REQUIRED_COLUMNS if c not in header]
+    if missing:
+        raise LoadError(f"{path.name} is missing expected columns: {', '.join(missing)}")
+    if len(set(header)) != len(header):
+        raise LoadError(f"{path.name} has two columns with the same name")
+    ship, when, lon, lat, speed, course, ship_type = (header.index(c) for c in REQUIRED_COLUMNS)
+
+    records = []
+    for row_number, line in enumerate(lines, start=2):  # the header is line 1
+        report.rows_read += 1
+        fields = _split(line)
+        if fields is None or len(fields) != len(header):
+            report.malformed += 1
+            continue
+        latitude, longitude = _number(fields[lat]), _number(fields[lon])
+        if (latitude is None or longitude is None
+                or abs(latitude) > 90 or abs(longitude) > 180):
+            report.unusable_position += 1
+            continue
+        if not area.contains(latitude, longitude):
+            report.outside_area += 1
+            continue
+
+        time_utc = _time(fields[when])
+        optional = [_number(fields[i]) for i in (speed, course, ship_type)]
+        # Empty is normal. Text that isn't empty but can't be read is worth counting.
+        report.unreadable_values += (fields[when] != "" and time_utc is None) + sum(
+            fields[i] != "" and value is None
+            for i, value in zip((speed, course, ship_type), optional))
+        records.append((fields[ship] or None, time_utc, latitude, longitude, *optional,
+                        SOURCE_NAME, path.name, row_number))
+        report.kept += 1
+
+    table = pd.DataFrame.from_records(records, columns=COMMON_COLUMNS)
+    # Set types explicitly, so an empty result has the same column types as a full one.
+    table["time_utc"] = pd.to_datetime(table["time_utc"], utc=True).astype("datetime64[us, UTC]")
+    table = table.astype({
+        "ship_id": "string", "latitude": "float64", "longitude": "float64",
+        "reported_speed_kn": "float64", "course_deg": "float64", "ship_type": "float64",
+        "source_name": "string", "source_file": "string", "source_row": "int64",
+    })
+    # NOAA files are not in time order. Rule 1 compares consecutive reports, so order matters.
+    # source_row breaks ties, which keeps the result identical on every run.
+    table = table.sort_values(["ship_id", "time_utc", "source_row"], ignore_index=True)
+    return table, report
+
+
+def format_report(table: pd.DataFrame, report: LoadReport) -> str:
+    out = [
+        f"File:                {report.source_file}",
+        f"SHA-256:             {report.sha256}",
+        f"Rows read:           {report.rows_read:,}",
+        f"  Malformed:         {report.malformed:,}",
+        f"  Unusable position: {report.unusable_position:,}",
+        f"  Outside the area:  {report.outside_area:,}",
+        f"  Kept:              {report.kept:,}",
+        f"Unreadable values:   {report.unreadable_values:,}  (in kept rows, stored as missing)",
+        f"Ships:               {table['ship_id'].nunique():,}",
+    ]
+    if table["time_utc"].notna().any():
+        out.append(f"Time range (UTC):    {table['time_utc'].min():%Y-%m-%d %H:%M:%S} to "
+                   f"{table['time_utc'].max():%Y-%m-%d %H:%M:%S}")
+    for column in ("reported_speed_kn", "course_deg", "ship_type"):
+        out.append(f"Missing {column + ':':<20} {table[column].isna().sum():,}")
+    return "\n".join(out)
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description="Load one NOAA daily AIS file and report the counts")
+    p.add_argument("file", type=Path, help="A NOAA daily file, ais-YYYY-MM-DD.csv.zst")
+    p.add_argument("--config", type=Path, default=Path("config.yaml"),
+                   help="Settings file (default: config.yaml)")
+    args = p.parse_args(argv)
+    try:
+        table, report = load_noaa(args.file, load_area(args.config))
+    except (LoadError, SettingsError) as e:
+        p.exit(1, f"Error: {e}\n")
+    print(format_report(table, report))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
