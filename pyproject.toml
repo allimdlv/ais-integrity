@@ -5,9 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ais-integrity"
 version = "0.1.0"
-description = "Detect spoofed, cloned and anomalous AIS messages in public vessel-tracking data. Receive-only."
+description = "Flag ship location reports that don't make sense in public AIS data, and measure how often that is right. Receive-only."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "websockets>=13",
 ]
