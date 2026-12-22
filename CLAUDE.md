@@ -1,184 +1,150 @@
-# CLAUDE.md: AIS Integrity Monitor
+# CLAUDE.md: AIS Integrity Checker
 
-Project briefing for Claude Code. Read this fully before acting in this repository.
+Working rules for Claude Code. Read this fully before acting in this repository.
+
+**The project document is the source of truth.** If this file disagrees with it, the document
+wins: tell Alli and propose a fix here.
 
 ## 1. What this project is
 
-An open-source **AIS integrity monitor**: software that detects spoofed, cloned and anomalous
-AIS (Automatic Identification System) messages in public vessel-tracking data, and measures how
-well its detections work.
+A program that flags ship location reports that don't make sense and measures how often it is
+right. It is a portfolio project designed for a cybersecurity analyst.
 
-- **Owner:** Alli, a cyber officer. This is a personal portfolio project for LinkedIn, a resume
-  and graduate-school applications. It extends an earlier capstone (an SDR-based AIS decoding
-  pipeline using GNU Radio, a USRP B205mini and pyais). The SDR hardware is no longer available,
-  so this project is **software-only**.
-- **Why it matters:** AIS has no authentication. Any transmitter can claim any identity (MMSI)
-  and position. Coast guards and port authorities rely on AIS for maritime domain awareness, so
-  integrity checking is a real security problem in maritime OT.
-- **Audience for the final repo:** security hiring managers, OT/ICS security engineers,
-  graduate admissions. Quality bar: clean, tested, honestly evaluated, clearly documented.
+- Ships broadcast identity, position and speed by radio through AIS (Automatic Identification
+  System). Receivers generally take those reports at face value.
+- A report can be wrong because of faulty equipment, GPS interference, bad data or deliberate
+  falsification. **This tool cannot prove which.** It reports a "position anomaly" with evidence
+  and possible causes.
+- What makes it different: it publishes its misses and false alarms on real ship traffic, not
+  just its catches.
 
-## 2. Current status (as of 2026-11-18)
+## 2. Version 1 scope
 
-### Environment
-- Windows + **WSL2 Ubuntu 24.04**. Project folder: `~/ais-integrity`.
-- Python 3.12 virtual environment at `.venv/` (`source .venv/bin/activate`). The package is installed
-  in editable mode with `pip install -e ".[dev]"` (websockets, pytest). Run tests with `pytest`.
-- Conda is also installed. Its `(base)` environment must be **deactivated** for this project
-  (`conda deactivate`). Never mix conda and `.venv` packages here.
-- A stale Microsoft SQL Server apt repo was disabled (moved to `~/mssql-repo-backup.list`).
-  Leave it as is.
+**One rule (impossible speed).** For two consecutive reports from one ship, calculate the speed
+needed to travel between them. Flag it when that speed is above the limit.
 
-### Files that exist now
-| File | Purpose |
+| Setting | Starting value | Note |
+| --- | --- | --- |
+| Speed limit | 50 knots | Adjusted on the second day only, then locked |
+| Longest time gap checked | 10 minutes | Longer gaps are counted, not judged |
+| Zero or negative time gap | Skipped | Counted as bad data |
+| Distance | WGS 84 geodesic | In nautical miles |
+
+One moved point usually creates two flags (the jump away and the jump back). Group them as one
+event and report both counts.
+
+**Also in version 1:** planted fake jumps with an answer key and a fixed random seed, a
+scorecard, a map of real and altered tracks, and alerts exported as JSON Lines, CSV and GeoJSON.
+
+**Not in version 1:** live data, machine learning, satellite images, user accounts, cloud
+hosting, naming suspicious ships, identity checks, or anything that transmits. New ideas go on
+the version 2 list, not into the code.
+
+**MITRE ATT&CK for ICS:** T1692.002 and T0832, worded "possible technique if malicious". The
+mapping is an analogy. T0856 is retired; don't use it.
+
+## 3. Data
+
+- **Source:** NOAA Marine Cadastre 2025 daily files,
+  `https://noaaocm.blob.core.windows.net/ais/csv2/csv2025/ais-YYYY-MM-DD.csv.zst`.
+  One file per UTC day, thinned to one report per ship per minute.
+- **Area:** San Francisco Bay.
+- **Columns (confirmed on the 2025-06-11 file):** `mmsi, base_date_time, longitude, latitude,
+  sog, cog, heading, vessel_name, imo, call_sign, vessel_type, status, length, width, draft,
+  cargo, transceiver`. **Longitude comes before latitude**, so read columns by name. Speed,
+  course and ship type can be empty: keep them missing, never turn them into zero.
+- **Known limit:** NOAA removes invalid IDs and corrects identity fields, so version 1 makes no
+  claims about identity tampering.
+
+| Day | Use |
 | --- | --- |
-| `src/ais_integrity/recorder.py` | `ais-record` command: records live AIS from aisstream.io to JSON Lines |
-| `src/ais_integrity/summary.py` | `ais-summary` command: coverage report with a GOOD / THIN / WEAK verdict |
-| `tests/` | pytest suite. Synthetic fixtures only; `conftest.py` blocks all network access |
-| `pyproject.toml` | Package metadata, dependencies, `dev` extra, console commands, pytest config |
-| `README.md` | Public-facing stub: purpose, honest status, setup, receive-only statement |
-| `.env` | **SECRET.** Holds `AISSTREAM_API_KEY`. Never read, print, copy or commit it |
-| `.gitignore` | Excludes secrets, `data/`, `*.jsonl`, `.venv/`, caches, `*:Zone.Identifier` |
-| `data/` | Raw recordings. Git-ignored. Contains `test_sg/` and `check_manila/` |
+| 2025-06-11 | Build |
+| 2025-08-13 | Set the limit |
+| 2025-10-15 | Final test, run once |
 
-### Results so far
-- **Singapore Strait (2026-11-11), `data/test_sg/`:** two separate ~2-minute runs appended to
-  one file, 15.4 min apart (12:28–12:30 and 12:46–12:48 UTC). 195 messages, 152 unique
-  vessels, 153 position reports: almost every vessel was seen exactly once per run. Setup works.
-  Only ~4 min of real observation, so no coverage verdict is possible from it.
-- **Feed thinning (corrected 2026-11-19):** the earlier claim of "about 1 report per vessel per
-  ~2 minutes" is NOT supported. The data only shows most vessels appear once in a 2-minute
-  window; the true per-vessel interval is unknown and may be much longer. Compare a real
-  Class A rate of one every 2 to 10 seconds underway. Detections must still tolerate long gaps
-  on this source. Next measurement: a 30-minute Singapore run with the connection log, for a
-  real median/p95 report interval.
-- **Lesson already seen in our own data:** concatenating the two Singapore runs made vessels
-  look like they reported 16.6 min apart. That gap was the recorder being off, not the ships.
-  This is exactly the fake "dark gap" the connection log (`connections.jsonl`) now prevents.
-- **Manila Bay coverage is very sparse on aisstream.io.** Two runs:
-  - 2026-11-11, 13 min (`data/check_manila/`): 5 messages, 3 vessels.
-  - 2026-11-18 16:xx UTC, 30 min (`data/manila_30min/`): 9 messages, 6 vessels
-    (8 PositionReport, 1 ShipStaticData). Per-vessel gaps 3.3 / 8.0 / 8.9 min; 4 of 6 vessels
-    reported only once. All positions within ~8 km, consistent with one nearby receiver.
-  - The old `ais-summary` said THIN only because of a 0.5 h floor (6 / 0.5 = 12 ≥ 10). The
-    verdict was redesigned 2026-11-19 (trackable vessels); it now says WEAK, 0 trackable.
-  - Week 6 field test in Manila is not viable as planned. Decision pending (see roadmap).
-- **aisstream.io handshake latency varies:** 2.5 s to ~15 s on 2026-11-19. Recorder default
-  `--open-timeout` is 30 s.
-- **Git/GitHub:** local repo at `~/ais-integrity` (branch `main`) pushed 2026-11-19 to
-  **private** `github.com/allimdlv/ais-integrity` (`origin`, tracking `origin/main`).
-  Commits use the GitHub no-reply email (repo-local `user.email`); history never contained
-  `.env`, data or `.venv`. Week 0 complete: src layout, 54 tests, README stub, connection log,
-  trackable-vessel verdict.
-- **Warning:** the home directory `/home/allimdv` is itself a separate git repo (remote
-  `allimdlv/allimdv`) that tracks credentials and shell history. Never run git commands for
-  this project outside `~/ais-integrity`; always check `git rev-parse --show-toplevel`.
+**Do not download, open or inspect the 2025-10-15 file until Alli confirms the limit is locked.**
 
-## 3. How the existing scripts work
+## 4. Code layout
 
-### `recorder.py` (`ais-record`)
-- Connects to `wss://stream.aisstream.io/v0/stream` with the `websockets` library
-  (permessage-deflate compression is on by default, which the service expects).
-- Sends the subscription **immediately** after connecting. The service closes connections that
-  don't subscribe within 3 seconds.
-- Subscription: `{"APIKey", "BoundingBoxes": [[[lat_min, lon_min], [lat_max, lon_max]]],
-  "FilterMessageTypes": [...]}`. **Latitude comes before longitude.**
-- Default message types: `PositionReport`, `ShipStaticData`, `StandardClassBPositionReport`,
-  `ExtendedClassBPositionReport`. `--all-types` drops the filter.
-- Area presets: `manila`, `batangas`, `cebu`, `ph` (whole archipelago). Or `--bbox`.
-- Skips the server's `SubscriptionConfirmation` (prints it; does not save it).
-- Adds `_received_utc` to each message. Writes one JSON object per line into
-  `<out>/ais_YYYYMMDD_HHUTC.jsonl` (one file per UTC hour). `--out` is the full folder path
-  (default `data/raw`), so always pass `--out data/<name>` to stay inside the ignored folder.
-- Validates the bounding box (catches swapped lat/lon). Skips and counts malformed frames.
-- Load the key with `set -a; source .env; set +a`. Never type it on the command line.
-- Writes `<out>/connections.jsonl`: session_start, connected, disconnected (reason, expected),
-  connect_failed, session_end, each with UTC time. Never contains the key. `connections.py`
-  turns it into connected windows (`connected_windows`, `is_connected`) so analysis can
-  exclude outages. "Connected" means the socket was open, not that data was flowing.
-- Prints a status line every 60 s and a summary on exit. `--minutes N` stops automatically.
-- Reconnects with exponential backoff (2 s up to 60 s). Ctrl+C or SIGTERM stops cleanly.
-- Handshake timeout `--open-timeout`, default 30 s (the service has taken ~15 s).
-- Service limits: max 3 connections per account/IP, at most 1 subscription update per second,
-  no SLA, no replay of missed messages, browser connections not allowed.
+```text
+src/ais_integrity/
+  recorder.py, connections.py, summary.py    live-feed tools, parked until version 3
+  loaders/     one file per data source        (planned)
+  clean/       bad-data checks and counts      (planned)
+  inject/      planted fakes and answer key    (planned)
+  rules/       detection rules                 (planned)
+  score/       results and scorecard           (planned)
+  export/      JSON Lines, CSV, GeoJSON        (planned)
+  app/         map and scorecard screen        (planned)
+config.yaml    limits and settings             (planned)
+tests/
+data/          never committed to GitHub
+```
 
-### `summary.py` (`ais-summary`)
-- Reads `ais_*.jsonl` in a folder (default `data/raw`), plus `connections.jsonl` if present.
-- Reports: message counts by type, unique MMSIs, observed time, longest fleet-wide silence,
-  position reports, trackable vessels, per-vessel report interval (median, p95 nearest-rank),
-  lat/lon spread, top 10 vessels.
-- Observed time = connected time from the log; for old recordings without a log, the
-  first-to-last message span (which can be badly wrong if runs were appended).
-- Trackable vessel = ≥ 5 position reports (PositionReport, Class B types; not static data).
-- Verdict from trackable vessels per observed hour: GOOD ≥ 20, THIN 5–19, WEAK < 5;
-  INSUFFICIENT under 15 min observed. Thresholds are judgment calls, not a standard.
-- Reads `latitude`/`longitude` from `MetaData`, lowercase or capitalized.
+- Loaders turn a source into the common record: ship ID, UTC time, latitude, longitude, reported
+  speed, course, ship type, source name, source row. Rules only see the common record.
+- Limits live in the settings file, not in the code.
+- **Planned tools:** DuckDB, pandas, PyArrow, zstandard, pyproj, Streamlit, pydeck, pytest. Add
+  each one only when the code first needs it.
 
-### Message envelope (aisstream.io)
-`{"MessageType": "...", "MetaData": {MMSI, ShipName, latitude, longitude, time_utc, ...},
-"Message": {"<MessageType>": {...typed AIS fields: UserID, Latitude, Longitude, Sog, Cog,
-TrueHeading, ...}}}`. Detections should use the **`Message`** fields, since those are what the
-ship broadcast. `MetaData` is the service's summary.
+## 5. Plan
 
-## 4. Roadmap (6 weeks, about 4–6 hours a week)
-
-| Week | Goal |
+| Week | Finished when |
 | --- | --- |
-| 0 | Repo foundation: structure, tests, git, private GitHub repo (done 2026-11-19) |
-| 1 | Load one NOAA Marine Cadastre daily CSV for one port area, plot the tracks |
-| 2 | Attack injector: labeled synthetic attacks (teleport, MMSI clone, invalid MMSI, position on land). Spoofed messages generated as real NMEA with pyais's encoder, then decoded |
-| 3 | Detections 1–3 |
-| 4 | Detections 4–5 plus pytest coverage |
-| 5 | Evaluation: detection rate, false positives on clean real data, confusion matrix |
-| 6 | Field test on Philippine aisstream.io recordings; README case study; demo GIF |
+| 0 | Repository foundation (done 2026-11-19) |
+| 1 | One day of ship tracks appears on a map |
+| 2 | Bad data is removed and counted |
+| 3 | Rule 1 works and its tests pass |
+| 4 | Fakes are planted, scored and exported |
+| 5 | The final test is run and flags are checked by hand |
+| 6 | The write-up and demo are ready for clearance review |
 
-**Data sources.** Main: NOAA Marine Cadastre (US Coast Guard AIS data, daily CSVs, already
-down-sampled to 1-minute intervals, so speed and gap thresholds must allow for that). Second:
-Danish Maritime Authority historical CSVs. Field test: aisstream.io recordings over Philippine
-waters. Context only: Global Fishing Watch (hourly presence, too coarse for detection).
+## 6. Hard rules
 
-**Detection catalog.** Start with 5, stretch to 7:
-1. Kinematic impossibility: implied speed between fixes above a plausible maximum for the vessel type.
-2. Reported versus computed speed: broadcast SOG disagrees with distance ÷ time.
-3. MMSI validity: not 9 digits, invalid MID prefix, junk values (e.g. 123456789).
-4. Identity clone: same MMSI in two places too far apart at the same time.
-5. Position on land: point-in-polygon against Natural Earth land.
-6. Static data drift: name, IMO or callsign changes for one MMSI; IMO check digit fails.
-7. Dark gap: long silence followed by a distant reappearance. **Must be tuned for feed thinning.**
+1. **Secrets.** Never open, print, search the contents of, or commit `.env`. Code reads the key
+   only from the `AISSTREAM_API_KEY` environment variable. Before any commit, confirm that
+   `.env`, `.venv/` and data files are not staged.
+2. **Never transmit.** All fakes stay in files. Never write code that sends radio signals or
+   controls a transmitter.
+3. **Public data only.** No Philippine Coast Guard or other employer data, systems or operational
+   details.
+4. **Data stays local.** Never commit data files. Tests use small made-up fixtures, created
+   inside the test, and never touch the network.
+5. **Wording.** Say "position anomaly", never "spoofing", and never accuse a ship.
+6. **Masked ships.** Use random reference numbers (`ship-0187`) in anything public. Don't use a
+   plain hash of the ship ID: nine-digit IDs are easy to reverse.
+7. **Honesty.** Never invent results. Say when something is untested. Report misses and false
+   alarms as clearly as catches. No "AI-powered" claims for rule-based logic.
+8. **GitHub.** The repository stays private. Never change its visibility, force-push, or merge a
+   pull request.
+9. **Clearance first.** Remind Alli to get clearance before publishing code, results or posts.
+10. **Untrusted input.** Check values on loading. A bad file must not crash or mislead the tool.
 
-Map each detection to MITRE ATT&CK for ICS (e.g. T0856 Spoof Reporting Message,
-T0832 Manipulation of View).
+## 7. How to work with Alli
 
-**Planned stack:** Python, pandas, pyais, shapely/geopandas, folium, pytest. Later and optional:
-send alerts to Wazuh.
+- Claude writes the code. Alli reviews it and explains it back.
+- Propose each piece and wait for a go-ahead. One piece at a time, small, with tests.
+- Open one pull request per piece. Alli merges.
+- After each piece, explain it in plain language and ask two questions to check understanding.
+- Challenge weak ideas, say why, and suggest a better option.
+- Keep this file current when the status or a decision changes.
 
-## 5. Hard rules (non-negotiable)
+## 8. Environment
 
-1. **Secrets.** Never open, print, cat, grep the contents of, or commit `.env`. Read the key only
-   via the `AISSTREAM_API_KEY` environment variable in code. Never hardcode a key. Before any
-   commit, confirm `.env`, `.venv/` and `data/` are not staged.
-2. **Receive-only.** Never write code that transmits RF or interfaces with transmitters. All
-   attacks are synthetic and injected in software.
-3. **Data.** Raw data stays local and git-ignored. Public outputs use aggregates, anonymized
-   examples or synthetic data only. Never label a real, named vessel as "spoofing" in any
-   output: report patterns, not ships.
-4. **No employer data.** Public data only. Never add references to the owner's employer,
-   government systems or operational data.
-5. **GitHub.** The repo stays **private**. Never make it public, change its visibility, or
-   force-push. Pushing happens only when Alli explicitly says so.
-6. **Honesty.** No "AI-powered" claims for rule-based logic. Report false positives and
-   limitations openly. Don't invent results or metrics.
-7. **Network in tests.** Unit tests must never call aisstream.io. Use small synthetic fixtures.
+- Windows with WSL2 Ubuntu 24.04, project folder `~/ais-integrity`, **Python 3.12** in `.venv/`.
+- Install with `pip install -e ".[dev]"`, test with `pytest`.
+- Run `conda deactivate` first. Never mix conda and `.venv` packages.
+- **Warning:** the home directory is itself a separate git repository. Never run git commands for
+  this project outside `~/ais-integrity`; check `git rev-parse --show-toplevel`.
 
-## 6. How to work with Alli
+## 9. Live-feed tools (parked until version 3)
 
-- **Plan first.** For any non-trivial task, propose a plan and wait for approval before
-  editing files.
-- **Teach while building.** Alli must be able to explain every line in an interview. After each
-  change, briefly explain what changed and why, in plain language, and flag anything worth
-  learning more about.
-- **Small steps.** Prefer small, reviewable changes and descriptive commit messages
-  (e.g. "Add MMSI validity detection with tests", not "update").
-- **Ask, don't guess,** about anything in Sections 2 or 5 that seems out of date.
-- Keep this file current. When the status changes (a week completed, a new finding), propose
-  an edit to Section 2.
+`ais-record` records aisstream.io to `ais_*.jsonl`. `ais-summary` reports coverage. Don't build
+version 1 on them. Details are in each file's docstring. Lessons worth keeping:
+
+- aisstream.io puts **latitude first**, unlike the NOAA files and GeoJSON.
+- Gaps in a recording can be the recorder being off, not the ships. `connections.jsonl` logs when
+  the connection was open.
+- The feed is thin: in short test runs most vessels appeared once or a few times, too few for
+  track-based checks.
+- `ais-summary` prints real ship names and IDs. Keep its output local.

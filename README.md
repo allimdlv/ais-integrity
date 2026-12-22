@@ -1,37 +1,42 @@
-# AIS Integrity Monitor
+# AIS Integrity Checker
 
-AIS (Automatic Identification System) has no authentication: any transmitter can claim any
-vessel identity (MMSI) and any position. Coast guards and port authorities still rely on it for
-maritime domain awareness. This project builds rule-based checks that flag spoofed, cloned and
-physically impossible AIS reports in **public** vessel-tracking data, and measures how well those
-checks work, including their false positives.
+Ships broadcast their identity, position and speed by radio through AIS (Automatic Identification
+System), and receivers generally take those reports at face value. This project builds a program
+that flags location reports that don't make sense in **public** vessel-tracking data, and measures
+how often it is right, including its misses and false alarms.
 
-**Receive-only.** Nothing in this repository transmits RF or interfaces with a transmitter. All
-attack data is synthetic and injected in software.
+A flag is a **position anomaly**, not an accusation. Faulty equipment, GPS interference, bad data
+and deliberate falsification can look the same, and this tool cannot prove which one happened.
+
+**Receive-only.** Nothing in this repository transmits. All fake reports are planted in files.
 
 ## Status
 
-Week 0 of 6: repository foundation. What exists today:
+In development. **No detection rule exists yet, and there are no results to report.**
 
-- `ais-record`: records live AIS from aisstream.io to local JSON Lines files.
-  It also logs when the connection was up (`connections.jsonl`), so feed outages are not
-  mistaken for vessels going silent.
-- `ais-summary`: coverage report on recorded files: observed time, report intervals per
-  vessel, and how many vessels have enough position reports to form a track. The verdict
-  (GOOD / THIN / WEAK / INSUFFICIENT) uses judgment-call thresholds, not a standard.
+Version 1 will check one rule: whether the speed needed between two consecutive reports from a
+ship is impossibly high. It will use NOAA Marine Cadastre 2025 daily files for San Francisco Bay,
+with separate days for building, setting the limit and final testing.
 
-No detections exist yet, and there are no results to report.
+What exists today are two live-feed tools, parked until a later version:
+
+- `ais-record`: records live AIS from aisstream.io to local JSON Lines files, and logs when the
+  connection was up, so feed outages are not mistaken for vessels going silent.
+- `ais-summary`: coverage report on recorded files. Its GOOD / THIN / WEAK / INSUFFICIENT verdict
+  uses judgment-call thresholds, not a standard.
 
 ## Setup (Linux / WSL)
 
+Requires Python 3.12 or later.
+
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```
 
-## Recording
+## Recording live data (optional)
 
 The recorder reads the API key from the `AISSTREAM_API_KEY` environment variable only. Keep the
 key in a git-ignored `.env` file (`AISSTREAM_API_KEY=...`) and load it into your shell without
@@ -49,6 +54,6 @@ never committed or published.
 ## Layout
 
 ```
-src/ais_integrity/   package code (recorder, summary)
+src/ais_integrity/   package code (recorder, connection log, summary)
 tests/               pytest suite; synthetic fixtures only, network blocked
 ```

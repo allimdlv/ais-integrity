@@ -2,9 +2,15 @@
 .env
 .env.*
 
-# --- Raw AIS recordings: stay local (CLAUDE.md hard rule 3) ---
+# --- AIS data and exports: stay local, wherever they are saved (CLAUDE.md hard rule 4) ---
 data/
 *.jsonl
+*.csv
+*.zst
+*.zip
+*.parquet
+*.geojson
+*.duckdb
 
 # --- Python environment and build output ---
 .venv/
