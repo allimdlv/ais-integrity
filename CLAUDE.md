@@ -52,7 +52,8 @@ mapping is an analogy. T0856 is retired; don't use it.
 - **Columns (confirmed on the 2025-06-11 file):** `mmsi, base_date_time, longitude, latitude,
   sog, cog, heading, vessel_name, imo, call_sign, vessel_type, status, length, width, draft,
   cargo, transceiver`. **Longitude comes before latitude**, so read columns by name. Speed,
-  course and ship type can be empty: keep them missing, never turn them into zero.
+  course and ship type can be empty: keep them missing, never turn them into zero. **Rows are not
+  in time order**, so the loader sorts by ship and time.
 - **Known limit:** NOAA removes invalid IDs and corrects identity fields, so version 1 makes no
   claims about identity tampering.
 
@@ -69,20 +70,21 @@ mapping is an analogy. T0856 is retired; don't use it.
 ```text
 src/ais_integrity/
   recorder.py, connections.py, summary.py    live-feed tools, parked until version 3
-  loaders/     one file per data source        (planned)
+  settings.py  reads and checks config.yaml
+  loaders/     common record, NOAA loader
   clean/       bad-data checks and counts      (planned)
   inject/      planted fakes and answer key    (planned)
   rules/       detection rules                 (planned)
   score/       results and scorecard           (planned)
   export/      JSON Lines, CSV, GeoJSON        (planned)
   app/         map and scorecard screen        (planned)
-config.yaml    limits and settings             (planned)
+config.yaml    limits and settings (test area so far)
 tests/
 data/          never committed to GitHub
 ```
 
 - Loaders turn a source into the common record: ship ID, UTC time, latitude, longitude, reported
-  speed, course, ship type, source name, source row. Rules only see the common record.
+  speed, course, ship type, source name, source file, source row. Rules only see the common record.
 - Limits live in the settings file, not in the code.
 - **Planned tools:** DuckDB, pandas, PyArrow, zstandard, pyproj, Streamlit, pydeck, pytest. Add
   each one only when the code first needs it.

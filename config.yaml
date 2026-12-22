@@ -1,0 +1,9 @@
+# Settings for the AIS Integrity Checker. Limits live here, not in the code.
+
+# Test area: San Francisco Bay, in decimal degrees. West longitudes are negative.
+# Reports exactly on an edge are kept.
+area:
+  lat_min: 37.4
+  lat_max: 38.2
+  lon_min: -122.6
+  lon_max: -121.9
