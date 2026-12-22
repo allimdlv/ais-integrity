@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from ais_integrity.settings import Area, SettingsError, load_area, load_longest_gap
+from ais_integrity.settings import Area, SettingsError, load_area, load_longest_gap, load_speed_limit
 
 GOOD = "area: {lat_min: 37.4, lat_max: 38.2, lon_min: -122.6, lon_max: -121.9}"
 
@@ -46,14 +46,17 @@ def test_bad_settings_are_refused(tmp_path, text):
         load_area(write(tmp_path, text))
 
 
-def test_the_real_settings_file_holds_the_agreed_gap():
-    assert load_longest_gap(Path(__file__).parent.parent / "config.yaml") == 10
+def test_the_real_settings_file_holds_the_agreed_limits():
+    path = Path(__file__).parent.parent / "config.yaml"
+    assert (load_longest_gap(path), load_speed_limit(path)) == (10, 50)
 
 
 @pytest.mark.parametrize("value", ["", "0", "-5", "ten", "true", ".nan", ".inf"])
-def test_bad_gap_is_refused(tmp_path, value):
+def test_bad_limits_are_refused(tmp_path, value):
     with pytest.raises(SettingsError, match="longest_gap_minutes"):
         load_longest_gap(write(tmp_path, f"longest_gap_minutes: {value}"))
+    with pytest.raises(SettingsError, match="speed_limit_knots"):
+        load_speed_limit(write(tmp_path, f"speed_limit_knots: {value}"))
 
 
 def test_missing_file_is_refused(tmp_path):

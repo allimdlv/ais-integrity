@@ -73,13 +73,13 @@ src/ais_integrity/
   settings.py  reads and checks config.yaml
   loaders/     common record, NOAA loader
   masking.py   random references in place of ship IDs
-  clean/       bad-data checks and counts      (planned)
+  clean/       bad-data checks and counts
   inject/      planted fakes and answer key    (planned)
   rules/       detection rules                 (planned)
   score/       results and scorecard           (planned)
   export/      JSON Lines, CSV, GeoJSON        (planned)
   app/         track map (scorecard planned)
-config.yaml    limits and settings (test area, longest gap)
+config.yaml    limits and settings (test area, longest gap, speed limit)
 tests/
 data/          never committed to GitHub
 ```
@@ -87,6 +87,8 @@ data/          never committed to GitHub
 - Loaders turn a source into the common record: ship ID, UTC time, latitude, longitude, reported
   speed, course, ship type, source name, source file, source row. Rules only see the common record.
 - Limits live in the settings file, not in the code.
+- Cleaning removes only reports with no ship or time, and exact repeats. It counts but **keeps**
+  odd-looking reports, so it does not hide anomalies.
 - **Planned tools:** DuckDB, pandas, PyArrow, zstandard, pyproj, Streamlit, pydeck, pytest. Add
   each one only when the code first needs it.
 
