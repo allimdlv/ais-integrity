@@ -27,7 +27,8 @@ needed to travel between them. Flag it when that speed is above the limit.
 | --- | --- | --- |
 | Speed limit | 50 knots | Adjusted on the second day only, then locked |
 | Longest time gap checked | 10 minutes | Longer gaps are counted, not judged |
-| Zero or negative time gap | Skipped | Counted as bad data |
+| Zero time gap | Treated as 1 second | Times are whole seconds, so the real gap could be almost 1 second. At 50 knots this allows about 26 metres. Pairs further apart are flagged |
+| Negative time gap | Cannot happen | Reports are sorted by time first |
 | Distance | WGS 84 geodesic | In nautical miles |
 
 One moved point usually creates two flags (the jump away and the jump back). Group them as one
@@ -75,7 +76,8 @@ src/ais_integrity/
   masking.py   random references in place of ship IDs
   clean/       bad-data checks and counts
   inject/      planted fakes and answer key    (planned)
-  rules/       detection rules                 (planned)
+  rules/       rule 1, impossible speed
+  check.py     runs the rule on one file (ais-check)
   score/       results and scorecard           (planned)
   export/      JSON Lines, CSV, GeoJSON        (planned)
   app/         track map (scorecard planned)

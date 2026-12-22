@@ -162,7 +162,16 @@ yours differs from the one below, you have a different file and your counts may 
 2acf7db69afba25f53024e3eaaceeb76916273a7d06c0de96997a2cc559a5b05
 ```
 
-**4. Open the map**
+**4. Run the speed rule**
+
+```bash
+ais-check data/noaa/ais-2025-06-11.csv.zst
+```
+
+This prints how many pairs of reports were judged and flagged. A flag is a position anomaly, not
+proof of a cause.
+
+**5. Open the map**
 
 ```bash
 streamlit run src/ais_integrity/app/map.py -- data/noaa/ais-2025-06-11.csv.zst

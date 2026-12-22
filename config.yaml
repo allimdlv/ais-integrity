@@ -9,9 +9,8 @@ area:
   lon_max: -121.9
 
 # Two reports from one ship further apart than this are not connected. The map draws no line
-# between them, and the speed rule will count the gap without judging it.
+# between them, and the speed rule counts the gap without judging it.
 longest_gap_minutes: 10
 
 # Speed limit in knots. Starting value: adjusted on the second day only, then locked.
-# Used so far only to count reports whose own broadcast speed is above it.
 speed_limit_knots: 50
