@@ -1,7 +1,7 @@
 # AIS Integrity Checker
 
-A program that flags ship location reports that don't make sense, and measures how often it is
-right, including what it misses and what it flags by mistake.
+I'm building a program that flags ship location reports that don't make sense, and measuring how
+often it is right, including what it misses and what it flags by mistake.
 
 > **Status: in development (week 2 of 6).** Loading, cleaning and mapping work today. **The
 > detection rule is not built yet, so there are no detection results to report.** This page was
@@ -25,7 +25,7 @@ this data, those can all look the same.
 So this tool reports a **position anomaly**, with the evidence and the possible causes. It does not
 say why it happened, and it never accuses a ship.
 
-### Goals
+### My goals
 
 1. Flag physically implausible ship movement in public data, with a clear explanation.
 2. Measure the rule honestly: publish misses and false alarms as clearly as catches.
@@ -33,32 +33,38 @@ say why it happened, and it never accuses a ship.
 
 ### What already exists
 
-This is not the first tool of its kind.
+I'm not claiming to be the first to try this.
 
-| Project | What it does | How this one differs |
+| Project | What it does | How mine differs |
 | --- | --- | --- |
 | [Windward](https://windward.ai/solutions/gps-jamming-resilience/), [Lloyd's List Intelligence](https://www.lloydslistintelligence.com/resources/press/lloyds-list-intelligence-launched-satellite-confirmed-spoofing) | Commercial platforms. Lloyd's List can check a flagged position against satellite images | Small, public-data only, with a test anyone can repeat |
 | [SeaSpoofFinder](https://arxiv.org/html/2602.16257v1) | Looks for groups of ships jumping to the same place. Its authors call the findings hypotheses, not proof | Scores its rule against planted fakes with an answer key |
 | [Track Integrity Lab](https://github.com/AustinOkuno/track-integrity-lab) | The closest project. Tests track checks on simulated traffic | Plants fakes in real ship traffic |
 
-As of December 2026, our search found no public project that scores AIS-only rules on labelled
-fakes placed in real NOAA traffic and maps them to MITRE ATT&CK for ICS. The search was not
+As of December 2026, I found no public project that scores AIS-only rules on labelled
+fakes placed in real NOAA traffic and maps them to MITRE ATT&CK for ICS. My search was not
 exhaustive.
 
 ## Inspiration
 
-The project grew out of the author's Coast Guard background and their capstone at the U.S. Coast
-Guard Academy, which used a software-defined radio to receive AIS signals and show the decoded data
-on a display. That project showed what ships report. This one asks whether those reports make sense.
+This project grew out of my Coast Guard background and my capstone at the U.S. Coast Guard Academy.
+For the capstone, I worked with a software-defined radio that received AIS signals and showed the
+decoded data on a display. That project showed what ships report. This one asks whether those reports
+make sense.
 
-The wider aim is to connect cybersecurity with operational technology (OT) and industrial control
-systems (ICS): the systems that monitor and run physical operations.
+I also wanted to connect cybersecurity with operational technology (OT) and industrial control
+systems (ICS): the systems that monitor and run physical operations. AIS is not an industrial control
+system. It is a navigation and tracking system, but it raises the same question that OT security
+does: **what happens when people act on data that nobody checked?**
 
-AIS is not an industrial control system. It is a navigation and tracking system, but it raises the
-same question that OT security does: **what happens when people act on data that nobody checked?**
+This is a personal project. I use only public data, and the views here are mine. They don't represent
+any coast guard, academy, government or employer.
 
-This is a personal project. It uses only public data and does not represent the views of any coast
-guard, academy, government or employer.
+### How I work
+
+I set the goals, scope and test plan, and I review each change before merging it. The code and this
+page are written with Claude, an AI coding assistant. My rule is that nothing stays in the project
+unless I can explain it. The detection itself is a plain rule, not AI.
 
 ## How it works
 
@@ -90,7 +96,7 @@ travel between them, and flag it if it is above the limit.
 **MITRE ATT&CK for ICS (planned).** Alerts can carry a "possible technique if malicious" reference:
 [T1692.002, Unauthorized Message: Reporting Message](https://attack.mitre.org/techniques/T1692/002/)
 or [T0832, Manipulation of View](https://attack.mitre.org/techniques/T0832/). MITRE does not mention
-AIS on either page, so this mapping is an analogy.
+AIS on either page, so I treat this mapping as an analogy.
 
 ## What it does today
 
@@ -117,8 +123,8 @@ results.
 | Kept but odd: same ship and time, different place | 4 |
 | Kept but odd: reported speed above 50 knots | 11 |
 
-Odd reports are counted but kept on purpose. They may be the anomalies this project looks for, and
-quietly deleting them would make the results look better than they are.
+I keep the odd reports on purpose. They may be the anomalies this tool looks for, and quietly
+deleting them would make my results look better than they are.
 
 ## How to use it
 
@@ -196,7 +202,7 @@ to about one report per ship per minute.
 **Area:** San Francisco Bay, latitude 37.4 to 38.2 and longitude -122.6 to -121.9. Its fast ferries
 make false alarms a fair test.
 
-**Three days, fixed before any code was built on them:**
+**I fixed three days before building any code on them:**
 
 | Day | Used for |
 | --- | --- |
@@ -204,16 +210,16 @@ make false alarms a fair test.
 | 2025-08-13 | Setting the speed limit, which is then locked |
 | 2025-10-15 | The final test, run once. Not opened until the limit is locked |
 
-A rule graded on the data it was tuned on looks better than it is, so the final day plays no part in
-building or tuning.
+A rule graded on the data it was tuned on looks better than it is, so I keep the final day out of
+building and tuning.
 
 **What the data can't show:** NOAA removes invalid ship IDs and corrects some identity fields, so
-this project makes no claims about identity tampering. All three days are Wednesdays from June to
+I make no claims about identity tampering. All three days are Wednesdays from June to
 October, so the results won't show how the rule does on weekends or in winter.
 
 ## How it will be tested
 
-Nothing in this section has been run yet.
+I haven't run anything in this section yet.
 
 - **Planted fakes:** jumps of 0.25, 0.5, 1, 2, 5, 10 and 20 nautical miles in a copy of the data,
   with an answer key and a fixed random seed.
@@ -224,13 +230,13 @@ Nothing in this section has been run yet.
 - **Known weakness:** real NOAA traffic is unlabelled, not proven clean. Some "false alarms" may be
   real anomalies.
 
-There is no target score. A weak result that is well explained still counts.
+I have no target score. A weak result that is well explained still counts.
 
 ## Scalability
 
 **Measured:** loading the full 9.3-million-row file for 2025-06-11 took about 16 seconds and 242 MB
 of memory, in one run on a 4-core cloud machine. That run kept only the Bay's 161,144 reports.
-Loading a larger area, or many days at once, has not been tested.
+I haven't tested a larger area, or many days at once.
 
 **Expected, not tested:** more data is the easier problem. False alarms are the harder one.
 
@@ -248,7 +254,7 @@ record. A new source needs a new loader, not new rules.
 | **Pilot** | One site, an analyst screen, a security tool connection | Trained users find it useful |
 | **Operational** | Several sites, shared database, backups | Owner, funding, approval, security review |
 
-Only the lab stage is being built. In any real use, the tool advises and a trained person decides.
+I'm only building the lab stage. In any real use, the tool advises and a trained person decides.
 
 ### Roadmap
 
@@ -258,8 +264,8 @@ Only the lab stage is being built. In any real use, the tool advises and a train
 | **2. Analyst tool** | Alert review screen, Wazuh or Elastic connection, second rule, comparison of nearby ships |
 | **3. Live trial** | A live source, with no one acting on the results |
 
-Demand is unproven: we found no source showing security teams asking for AIS alerts. Two or three
-analysts should review sample alerts before version 2 is built.
+Demand is unproven: I found no source showing security teams asking for AIS alerts. Before building
+version 2, I plan to ask two or three analysts to review sample alerts.
 
 ## Limits
 
@@ -307,4 +313,5 @@ Checked in December 2026. Claims about other projects are their authors' own.
 
 ## License
 
-No license has been chosen yet, so no permission to reuse the code is given.
+The code is available under the [MIT License](LICENSE). The license covers this code, not NOAA's
+data.
