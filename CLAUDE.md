@@ -102,7 +102,7 @@ data/          never committed to GitHub
 | 3 | Rule 1 works and its tests pass |
 | 4 | Fakes are planted, scored and exported |
 | 5 | The final test is run and flags are checked by hand |
-| 6 | The write-up and demo are ready for clearance review |
+| 6 | The write-up and demo are ready |
 
 ## 6. Hard rules
 
@@ -124,8 +124,7 @@ data/          never committed to GitHub
    alarms as clearly as catches. No "AI-powered" claims for rule-based logic.
 8. **GitHub.** The repository stays private. Never change its visibility, force-push, or merge a
    pull request.
-9. **Clearance first.** Remind Alli to get clearance before publishing code, results or posts.
-10. **Untrusted input.** Check values on loading. A bad file must not crash or mislead the tool.
+9. **Untrusted input.** Check values on loading. A bad file must not crash or mislead the tool.
 
 ## 7. How to work with Alli
 
