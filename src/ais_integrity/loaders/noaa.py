@@ -31,7 +31,13 @@ from ais_integrity.settings import Area, Settings, SettingsError, load_settings
 SOURCE_NAME = "noaa-marine-cadastre"
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 FILE_NAME = re.compile(r"ais-(\d{4}-\d{2}-\d{2})\.csv\.zst", re.ASCII)
-CHUNK_BYTES = 1024 * 1024
+SHIP_ID = re.compile(r"\d{9}", re.ASCII)
+# Limits against files made to use up all memory. Real daily files are well under each of them.
+# Compressed data can grow 30,000 times, so it is unpacked in small steps.
+CHUNK_BYTES = 4 * 1024
+MAX_UNPACKED_BYTES = 4 * 1024**3   # real files: about 0.9 GB
+MAX_WINDOW_BYTES = 128 * 1024**2   # memory the .zst format may ask for
+MAX_KEPT_REPORTS = 2_000_000       # real days in the Bay: about 160,000
 MAX_LINE_BYTES = 64 * 1024  # real lines are about 100 bytes
 
 # Columns are looked up by name, never by position: NOAA renamed and reordered them for 2025,
@@ -62,16 +68,22 @@ def _decompress(path: Path) -> Iterator[bytes]:
     otherwise look like a quiet day with fewer ships.
     """
     with open(path, "rb") as f:
-        frame = zstandard.ZstdDecompressor().decompressobj()
+        unpacker = zstandard.ZstdDecompressor(max_window_size=MAX_WINDOW_BYTES)
+        frame = unpacker.decompressobj()
         finished = False
+        size = 0
         while data := f.read(CHUNK_BYTES):
             while data:
                 if finished:  # another compressed frame follows the last one
-                    frame = zstandard.ZstdDecompressor().decompressobj()
+                    frame = unpacker.decompressobj()
                 try:
-                    yield frame.decompress(data)
+                    piece = frame.decompress(data)
                 except zstandard.ZstdError as e:
                     raise LoadError(f"{path.name} is damaged or not a .zst file") from e
+                size += len(piece)
+                if size > MAX_UNPACKED_BYTES:
+                    raise LoadError(f"{path.name} unpacks to far more data than a NOAA daily file")
+                yield piece
                 finished = frame.eof
                 data = frame.unused_data if finished else b""
         if not finished:
@@ -105,7 +117,13 @@ def _split(line: str) -> list[str] | None:
 
 
 def _number(text: str) -> float | None:
-    """A finite number, or None. float() also accepts 'nan' and 'inf', which are not usable."""
+    """A finite number, or None.
+
+    float() also accepts 'nan', 'inf', '1_000' and digits from other alphabets. None of them belong
+    in a NOAA file.
+    """
+    if "_" in text or not text.isascii():
+        return None
     try:
         value = float(text)
     except ValueError:
@@ -114,6 +132,8 @@ def _number(text: str) -> float | None:
 
 
 def _time(text: str) -> datetime | None:
+    if not text.isascii():
+        return None
     try:
         return datetime.strptime(text, TIME_FORMAT)
     except ValueError:
@@ -158,6 +178,8 @@ def open_day(path: Path, settings: Settings) -> tuple[pd.DataFrame, LoadReport]:
 def load_noaa(path: Path, area: Area) -> tuple[pd.DataFrame, LoadReport]:
     """Return the area's reports as common records, sorted by ship and time, plus the counts."""
     try:
+        if path.exists() and not path.is_file():  # a folder, or a pipe that would wait forever
+            raise LoadError(f"{path} is not a normal file")
         with open(path, "rb") as f:
             sha256 = hashlib.file_digest(f, "sha256").hexdigest()
     except OSError as e:
@@ -189,13 +211,18 @@ def load_noaa(path: Path, area: Area) -> tuple[pd.DataFrame, LoadReport]:
             report.outside_area += 1
             continue
 
+        if report.kept == MAX_KEPT_REPORTS:
+            raise LoadError(f"{path.name} has more than {MAX_KEPT_REPORTS:,} reports in the area. "
+                            "Choose a smaller area in the settings file.")
+        ship_id = fields[ship] if SHIP_ID.fullmatch(fields[ship]) else None
         time_utc = _time(fields[when])
         optional = [_number(fields[i]) for i in (speed, course, ship_type)]
         # Empty is normal. Text that isn't empty but can't be read is worth counting.
-        report.unreadable_values += (fields[when] != "" and time_utc is None) + sum(
+        report.unreadable_values += (fields[when] != "" and time_utc is None) + (
+            fields[ship] != "" and ship_id is None) + sum(
             fields[i] != "" and value is None
             for i, value in zip((speed, course, ship_type), optional))
-        records.append((fields[ship] or None, time_utc, latitude, longitude, *optional,
+        records.append((ship_id, time_utc, latitude, longitude, *optional,
                         SOURCE_NAME, path.name, row_number))
         report.kept += 1
 
@@ -241,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     try:
         table, report = open_day(args.file, load_settings(args.config))
-    except (LoadError, SettingsError) as e:
+    except (LoadError, SettingsError, OSError) as e:
         p.exit(1, f"Error: {e}\n")
     print(format_report(table, report))
     return 0

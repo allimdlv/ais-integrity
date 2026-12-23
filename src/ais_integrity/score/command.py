@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
         save_result(result_text(day, role, settings, scores[0]), role, args.data, date)
         write_private(args.data / "private" / f"answer-key-{date}.csv",
                       scores[0].planted.to_csv(index=False, lineterminator="\n"))
-    except (LoadError, SettingsError, PlantingError, ResultError) as e:
+    except (LoadError, SettingsError, PlantingError, ResultError, OSError) as e:
         p.exit(1, f"Error: {e}\n")
     print(format_score(day.loading.source_file, role, scores[0]))
     return 0

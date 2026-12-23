@@ -191,6 +191,9 @@ pip install -e ".[dev]"
 pytest
 ```
 
+For the exact package versions I tested with, run `pip install --require-hashes -r requirements.lock`
+before the last two lines.
+
 **2. Download one day of data** (about 278 MB)
 
 ```bash
@@ -240,7 +243,7 @@ ais-review data/noaa/ais-2025-06-11.csv.zst    # a sheet in data/review/ with up
 **7. Open the screens**
 
 ```bash
-streamlit run src/ais_integrity/app/main.py -- data/noaa/ais-2025-06-11.csv.zst
+ais-app data/noaa/ais-2025-06-11.csv.zst
 ```
 
 **Position anomalies** shows each event, why it was flagged and what else could explain it. **Ship
@@ -365,7 +368,12 @@ version 2, I plan to ask two or three analysts to review sample alerts.
 - **Masking hides the ID, not the ship.** Ships appear as random references such as `ship-0187`, but
   exact times and positions can still be matched to NOAA's public file. Don't publish real tracks.
 - **Never share `data/private/`.** It links the references to real IDs.
-- **Input is not trusted.** The loader checks values, and stops on damaged or incomplete files.
+- **Input is not trusted.** The loader checks every value, and stops on damaged, incomplete or
+  impossibly large files. Tests feed it random damage and files built to use up all memory.
+- **The screens have no password,** so `ais-app` only ever serves them to your own computer. Crash
+  details stay in the terminal.
+- **Results are private files.** Exports, answer keys and references can be read by your user account
+  only.
 
 ## Project layout
 
