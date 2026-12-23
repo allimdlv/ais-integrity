@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from ais_integrity.clean import CleanReport, clean_reports
-from ais_integrity.loaders.noaa import LoadReport, load_noaa
+from ais_integrity.loaders.noaa import LoadReport, open_day
 from ais_integrity.rules.impossible_speed import RuleReport, find_impossible_speeds
 from ais_integrity.settings import Settings
 
@@ -26,7 +26,7 @@ class DayResult:
 
 
 def analyze_day(path: Path, settings: Settings) -> DayResult:
-    table, loading = load_noaa(path, settings.area)
+    table, loading = open_day(path, settings)
     cleaned, cleaning = clean_reports(table, settings.speed_limit_knots)
     flags, rule = find_impossible_speeds(cleaned, settings.speed_limit_knots,
                                          settings.longest_gap_minutes)

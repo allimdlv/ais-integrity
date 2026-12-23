@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -57,10 +58,36 @@ class Area:
 
 
 @dataclass(frozen=True)
+class Planting:
+    """How the fake jumps are planted. The same values always give the same fakes."""
+
+    seed: int
+    jump_sizes_nm: tuple[float, ...]
+    jumps_per_size: int  # for moving ships, and as many again for still ones
+    moving_above_knots: float
+
+
+@dataclass(frozen=True)
+class TestDays:
+    __test__ = False  # the name starts with "Test", so tell pytest that this isn't one
+
+    build: date
+    set_limit: date
+    final_test: date
+
+    def role_of(self, day: date | None) -> str:
+        return {self.build: "build", self.set_limit: "set_limit",
+                self.final_test: "final_test"}.get(day, "other")
+
+
+@dataclass(frozen=True)
 class Settings:
     area: Area
     longest_gap_minutes: float
     speed_limit_knots: float
+    limit_locked: bool
+    test_days: TestDays
+    planting: Planting
 
 
 def _section(data: object, name: str, expected: set[str]) -> dict:
@@ -79,6 +106,37 @@ def _section(data: object, name: str, expected: set[str]) -> dict:
     return data
 
 
+def _whole(value: object, name: str, lowest: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < lowest:
+        raise SettingsError(f"{name} must be a whole number, {lowest} or more")
+    return value
+
+
+def _planting(data: object) -> Planting:
+    data = _section(data, "planting",
+                    {"seed", "jump_sizes_nm", "jumps_per_size", "moving_above_knots"})
+    sizes = data["jump_sizes_nm"]
+    if not isinstance(sizes, list) or not sizes:
+        raise SettingsError("planting: jump_sizes_nm must be a list of numbers")
+    sizes = tuple(_above_zero(size, "planting: jump_sizes_nm") for size in sizes)
+    if len(set(sizes)) != len(sizes):
+        raise SettingsError("planting: jump_sizes_nm lists a size twice")
+    return Planting(
+        seed=_whole(data["seed"], "planting: seed", 0), jump_sizes_nm=sizes,
+        jumps_per_size=_whole(data["jumps_per_size"], "planting: jumps_per_size", 1),
+        moving_above_knots=_above_zero(data["moving_above_knots"], "planting: moving_above_knots"))
+
+
+def _test_days(data: object) -> TestDays:
+    data = _section(data, "test_days", {"build", "set_limit", "final_test"})
+    # type(), because a date with a time also counts as a date in Python.
+    if not all(type(day) is date for day in data.values()):
+        raise SettingsError("test_days must be dates, such as 2025-06-11")
+    if len(set(data.values())) != 3:
+        raise SettingsError("test_days must be three different days")
+    return TestDays(**data)
+
+
 def load_settings(path: Path) -> Settings:
     try:
         # safe_load only builds plain values. yaml.load could run code from the file.
@@ -88,9 +146,14 @@ def load_settings(path: Path) -> Settings:
     except (yaml.YAMLError, UnicodeDecodeError) as e:
         raise SettingsError(f"{path} is not valid YAML") from e
 
-    data = _section(raw, str(path), {"area", "longest_gap_minutes", "speed_limit_knots"})
+    data = _section(raw, str(path), {"area", "longest_gap_minutes", "speed_limit_knots", "limit_locked",
+                                     "test_days", "planting"})
+    if not isinstance(data["limit_locked"], bool):
+        raise SettingsError("limit_locked must be true or false")
     return Settings(
         area=Area(**_section(data["area"], "area", {"lat_min", "lat_max", "lon_min", "lon_max"})),
         longest_gap_minutes=_above_zero(data["longest_gap_minutes"], "longest_gap_minutes"),
         speed_limit_knots=_above_zero(data["speed_limit_knots"], "speed_limit_knots"),
+        limit_locked=data["limit_locked"], test_days=_test_days(data["test_days"]),
+        planting=_planting(data["planting"]),
     )
