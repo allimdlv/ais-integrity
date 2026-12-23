@@ -2,7 +2,7 @@
 The screens, in one local web app.
 
 Usage, from the project folder:
-    streamlit run src/ais_integrity/app/main.py -- data/noaa/ais-2025-06-11.csv.zst
+    ais-app data/noaa/ais-2025-06-11.csv.zst
 
 Everything stays on this computer unless the street map background is switched on.
 """
@@ -32,7 +32,7 @@ def show(path: Path, config: Path = Path("config.yaml"),
         modified = path.stat().st_mtime if path.exists() else 0.0
         source = Source(str(path), modified, str(data), settings)
         day = load_day(source)
-    except (LoadError, MaskingError, SettingsError) as e:
+    except (LoadError, MaskingError, SettingsError, OSError) as e:
         st.title("This day can't be shown")
         st.error(str(e))
         return

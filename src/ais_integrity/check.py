@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         settings = load_settings(args.config)
         day = analyze_day(args.file, settings)
-    except (LoadError, SettingsError) as e:
+    except (LoadError, SettingsError, OSError) as e:
         p.exit(1, f"Error: {e}\n")
     print(format_check(day.loading.source_file, day.rule, settings))
     return 0

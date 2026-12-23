@@ -16,6 +16,7 @@ positions as well, or use made-up data.
 from __future__ import annotations
 
 import csv
+import fcntl
 import io
 import re
 import secrets
@@ -37,8 +38,11 @@ class MaskingError(ValueError):
 def _read_refs(path: Path) -> dict[str, str]:
     if not path.exists():
         return {}
-    with open(path, encoding="utf-8", newline="") as f:
-        rows = list(csv.reader(f))
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            rows = list(csv.reader(f))
+    except (UnicodeDecodeError, csv.Error) as e:
+        raise MaskingError(f"{path} is damaged") from e
     if not rows or rows[0] != HEADER or any(len(r) != 2 for r in rows):
         raise MaskingError(f"{path} is damaged")
     refs = dict(rows[1:])
@@ -56,20 +60,30 @@ def _write_refs(path: Path, refs: dict[str, str]) -> None:
     write_private(path, text.getvalue())
 
 
+def _refs_for(ships: list[str], path: Path) -> dict[str, str]:
+    """The reference of every ship. New ships get one, and the list is saved."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Two commands at once could both add ships, and the last one to save would undo the other.
+    # The lock makes the second wait for the first. It is released when the file closes.
+    with open(path.with_name(path.name + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        refs = _read_refs(path)
+        new_ships = [ship for ship in ships if ship not in refs]
+        if new_ships:
+            # Pick from far more numbers than there are ships, so gaps reveal nothing.
+            size = 9_999
+            while size < 2 * (len(refs) + len(new_ships)):
+                size = size * 10 + 9
+            used = set(refs.values())
+            free = [ref for n in range(1, size + 1) if (ref := f"ship-{n:04d}") not in used]
+            refs.update(zip(new_ships, secrets.SystemRandom().sample(free, len(new_ships))))
+            _write_refs(path, refs)
+    return refs
+
+
 def mask_ships(table: pd.DataFrame, refs_path: Path = DEFAULT_REFS_PATH) -> pd.DataFrame:
     """Return a copy with vessel_ref in place of ship_id. A missing ID stays missing."""
-    refs = _read_refs(refs_path)
-    new_ships = [s for s in table["ship_id"].dropna().unique() if s not in refs]
-    if new_ships:
-        # Pick from far more numbers than there are ships, so gaps reveal nothing.
-        size = 9_999
-        while size < 2 * (len(refs) + len(new_ships)):
-            size = size * 10 + 9
-        used = set(refs.values())
-        free = [ref for n in range(1, size + 1) if (ref := f"ship-{n:04d}") not in used]
-        refs.update(zip(new_ships, secrets.SystemRandom().sample(free, len(new_ships))))
-        _write_refs(refs_path, refs)
-
+    refs = _refs_for(list(table["ship_id"].dropna().unique()), refs_path)
     masked = table.drop(columns="ship_id")
     masked.insert(0, "vessel_ref", table["ship_id"].map(refs).astype("string"))
     return masked

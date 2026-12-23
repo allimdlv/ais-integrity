@@ -24,6 +24,7 @@ dev = [
 ]
 
 [project.scripts]
+ais-app = "ais_integrity.app.launch:main"
 ais-check = "ais_integrity.check:main"
 ais-export = "ais_integrity.export.command:main"
 ais-load-noaa = "ais_integrity.loaders.noaa:main"

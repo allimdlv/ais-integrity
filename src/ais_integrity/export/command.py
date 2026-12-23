@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
         settings = load_settings(args.config)
         day = analyze_day(args.file, settings)
         flags = mask_ships(day.flags, args.data / "private" / "ship_refs.csv")
-    except (LoadError, MaskingError, SettingsError) as e:
+    except (LoadError, MaskingError, SettingsError, OSError) as e:
         p.exit(1, f"Error: {e}\n")
     alerts = build_alerts(flags, settings)
     for ending, convert in FORMATS.items():

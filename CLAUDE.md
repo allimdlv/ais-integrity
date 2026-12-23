@@ -141,7 +141,10 @@ data/          never committed to GitHub
 ## 8. Environment
 
 - Windows with WSL2 Ubuntu 24.04, project folder `~/ais-integrity`, **Python 3.12** in `.venv/`.
-- Install with `pip install -e ".[dev]"`, test with `pytest`.
+- Install with `pip install -e ".[dev]"`, test with `pytest`. `requirements.lock` holds the exact
+  tested versions with hashes. Rebuild it when a dependency changes:
+  `uv pip compile pyproject.toml --extra dev --generate-hashes -o requirements.lock`
+- Open the screens with `ais-app FILE`. It only serves this computer.
 - Run `conda deactivate` first. Never mix conda and `.venv` packages.
 - **Warning:** the home directory is itself a separate git repository. Never run git commands for
   this project outside `~/ais-integrity`; check `git rev-parse --show-toplevel`.

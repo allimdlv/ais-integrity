@@ -116,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
             write_private(path, build_sheet(alerts, seed))
             print(f"Saved {len(pick_flags(alerts, seed))} of {len(alerts):,} flags in {path}\n"
                   f"Fill in the verdict column with one of: {', '.join(VERDICTS)}")
-    except (LoadError, MaskingError, SettingsError, SheetError) as e:
+    except (LoadError, MaskingError, SettingsError, SheetError, OSError) as e:
         p.exit(1, f"Error: {e}\n")
     return 0
 

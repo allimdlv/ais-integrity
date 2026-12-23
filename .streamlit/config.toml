@@ -9,6 +9,8 @@ gatherUsageStats = false
 # Hides the Deploy button, which would put the app on a public website.
 [client]
 toolbarMode = "minimal"
+# A crash shows a short message. The details, which can hold data, stay in the terminal.
+showErrorDetails = "none"
 
 [theme]
 base = "light"

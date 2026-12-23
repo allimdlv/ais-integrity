@@ -13,6 +13,8 @@ from pathlib import Path
 
 import yaml
 
+MAX_SETTINGS_BYTES = 64 * 1024
+
 
 class SettingsError(ValueError):
     """The settings file is missing something or holds a value that can't be right."""
@@ -21,7 +23,7 @@ class SettingsError(ValueError):
 def _number(value: object, name: str) -> float:
     # bool counts as a number in Python, so reject it by name.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise SettingsError(f"{name} must be a number, got {value!r}")
+        raise SettingsError(f"{name} must be a number")
     if not math.isfinite(value):
         raise SettingsError(f"{name} must be a finite number")
     return float(value)
@@ -157,10 +159,16 @@ def _test_days(data: object) -> TestDays:
 def load_settings(path: Path) -> Settings:
     try:
         # safe_load only builds plain values. yaml.load could run code from the file.
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        with open(path, "rb") as f:
+            text = f.read(MAX_SETTINGS_BYTES + 1)
+        if len(text) > MAX_SETTINGS_BYTES:
+            raise SettingsError(f"{path} is too large to be a settings file")
+        raw = yaml.safe_load(text.decode("utf-8"))
     except OSError as e:
         raise SettingsError(f"cannot read {path}: {e.strerror}") from e
-    except (yaml.YAMLError, UnicodeDecodeError) as e:
+    except (yaml.YAMLError, UnicodeDecodeError, RecursionError, ValueError) as e:
+        if isinstance(e, SettingsError):
+            raise
         raise SettingsError(f"{path} is not valid YAML") from e
 
     data = _section(raw, str(path), {"area", "longest_gap_minutes", "speed_limit_knots", "limit_locked",
