@@ -7,6 +7,7 @@ import math
 import pandas as pd
 import pydeck as pdk
 
+from ais_integrity.app.tracks import is_tiny
 from ais_integrity.rules.impossible_speed import round_speed
 from ais_integrity.settings import Area
 
@@ -56,7 +57,11 @@ def view_of_area(area: Area) -> pdk.ViewState:
 
 def track_layers(pieces: pd.DataFrame, name: str, color: list[int], opacity: float,
                  width: int) -> list[pdk.Layer]:
-    """Lines for pieces with two or more reports, dots for single reports."""
+    """Lines for pieces with two or more reports, dots for pieces too small to see as a line.
+
+    A ship at anchor gets both: the dot shows where it is, and the line its small movements when
+    the reader zooms in.
+    """
     data = pd.DataFrame({
         "path": pieces["path"], "point": pieces["path"].str[0], "reports": pieces["reports"],
         "tip": pieces["vessel_ref"].astype(str) + "\n" + pieces["start"].dt.strftime("%H:%M")
@@ -67,7 +72,7 @@ def track_layers(pieces: pd.DataFrame, name: str, color: list[int], opacity: flo
         pdk.Layer("PathLayer", data[data["reports"] > 1], id=f"{name}-lines", get_path="path",
                   get_color=color, opacity=opacity, get_width=width, width_units="'pixels'",
                   pickable=True),
-        pdk.Layer("ScatterplotLayer", data[data["reports"] == 1], id=f"{name}-dots",
+        pdk.Layer("ScatterplotLayer", data[data["path"].map(is_tiny).astype(bool)], id=f"{name}-dots",
                   get_position="point", get_fill_color=color, opacity=opacity,
                   get_radius=width + 1, radius_units="'pixels'", pickable=True),
     ]

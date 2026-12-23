@@ -148,6 +148,12 @@ def test_a_speed_near_the_limit_is_never_shown_as_the_limit(speed, shown):
     assert round_speed(speed, limit_kn=50) == shown
 
 
+@pytest.mark.parametrize("speed", [45.45, 45.35, 50.4000001])
+@pytest.mark.parametrize("limit", [45.4, 50.4])
+def test_a_rounded_speed_stays_on_its_side_of_the_limit(speed, limit):
+    assert (round_speed(speed, limit) > limit) == (speed > limit)
+
+
 def test_the_reason_for_a_flag_just_over_the_limit_makes_sense():
     flags, _ = check(("A", 0, 0), ("A", 60, 0.84))
     assert "needs 50 knots" not in explain(next(flags.itertuples()))

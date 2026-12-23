@@ -67,6 +67,12 @@ def test_same_time_in_two_places_is_kept_and_counted():
     assert (report.same_time_different_place, report.kept) == (2, 2)
 
 
+def test_two_places_can_differ_in_longitude_only():
+    before = table(("A", 0, 37.5, 1.0), ("A", 0, 37.5, 1.0)).assign(longitude=[-122.4, -122.3])
+    _, report = clean_reports(before, speed_limit_kn=50)
+    assert (report.exact_repeat, report.same_time_different_place) == (0, 2)
+
+
 def test_a_repeat_is_not_also_counted_as_a_conflict():
     _, report = clean(("A", 0, 37.5, 1.0), ("A", 0, 37.5, 1.0))
     assert (report.exact_repeat, report.same_time_different_place) == (1, 0)

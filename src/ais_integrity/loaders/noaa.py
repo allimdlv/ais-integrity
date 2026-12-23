@@ -31,6 +31,9 @@ from ais_integrity.settings import Area, Settings, SettingsError, load_settings
 SOURCE_NAME = "noaa-marine-cadastre"
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 FILE_NAME = re.compile(r"ais-(\d{4}-\d{2}-\d{2})\.csv\.zst", re.ASCII)
+# The AIS standard uses this value to say "speed not available". Read as a speed, it would make a
+# ship look faster than any real one.
+SPEED_NOT_AVAILABLE = 102.3
 SHIP_ID = re.compile(r"\d{9}", re.ASCII)
 # Limits against files made to use up all memory. Real daily files are well under each of them.
 # Compressed data can grow 30,000 times, so it is unpacked in small steps.
@@ -222,6 +225,8 @@ def load_noaa(path: Path, area: Area) -> tuple[pd.DataFrame, LoadReport]:
             fields[ship] != "" and ship_id is None) + sum(
             fields[i] != "" and value is None
             for i, value in zip((speed, course, ship_type), optional))
+        if optional[0] == SPEED_NOT_AVAILABLE:
+            optional[0] = None
         records.append((ship_id, time_utc, latitude, longitude, *optional,
                         SOURCE_NAME, path.name, row_number))
         report.kept += 1

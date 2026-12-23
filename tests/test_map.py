@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from ais_integrity.app import map as maps
-from ais_integrity.app.tracks import build_pieces, summarize_ships
+from ais_integrity.app.tracks import build_pieces, summarize_ships, thin_path
 from ais_integrity.settings import Area
 
 BAY = Area(37.4, 38.2, -122.6, -121.9)
@@ -68,6 +68,14 @@ def test_ship_table_adds_up_its_pieces():
         ["ship-0002", 3, 2], ["ship-0001", 1, 1]]
 
 
+def test_thinning_keeps_both_ends_and_drops_only_points_too_close_to_see():
+    still = [[-122.4, 37.5 + n / 1_000_000] for n in range(100)]
+    assert thin_path(still) == [still[0], still[-1]]
+    moving = [[-122.4, 37.5 + n / 100] for n in range(100)]
+    assert thin_path(moving) == moving
+    assert thin_path(still[:1]) == still[:1]
+
+
 # --- Maps ------------------------------------------------------------------------------------
 
 def layers_of(layers):
@@ -98,6 +106,16 @@ def test_single_reports_are_dots_and_the_chosen_ship_is_drawn_apart():
     assert ["ship-0002" in d["tip"] for d in drawn["all-dots"]] == [True]
     assert ["ship-0001" in d["tip"] for d in drawn["chosen-lines"]] == [True]
     assert drawn["chosen-dots"] == []
+
+
+def test_a_ship_lying_still_gets_a_dot_even_after_thinning():
+    still = [("ship-0001", minute, 37.5 + minute % 2 / 10_000) for minute in range(300)]
+    moving = [("ship-0002", minute, 37.5 + minute / 1000) for minute in range(9)]
+    pieces = build_pieces(reports(*still, *moving), 10)
+    pieces["path"] = pieces["path"].map(thin_path)
+    drawn = layers_of(maps.ship_layers(pieces, pieces))
+    for name in ("all-dots", "chosen-dots"):
+        assert ["ship-0001" in d["tip"] for d in drawn[name]] == [True]
 
 
 def test_the_chosen_event_is_drawn_apart_from_other_flags():

@@ -119,15 +119,15 @@ def _number_events_by_time(flags: pd.DataFrame) -> pd.DataFrame:
 
 
 def round_speed(speed_kn: float, limit_kn: float) -> float:
-    """Round to whole knots, unless that would make the speed look equal to the limit.
+    """Round to whole knots, unless that would move the speed to, or across, the limit.
 
     A flag at 50.4 knots shown as "50 knots, the limit is 50" would look like a mistake.
     """
     for decimals in range(4):
         rounded = round(speed_kn, decimals)
-        if rounded != limit_kn:
-            break
-    return rounded
+        if (rounded > limit_kn, rounded < limit_kn) == (speed_kn > limit_kn, speed_kn < limit_kn):
+            return rounded
+    return speed_kn
 
 
 def explain(flag) -> str:

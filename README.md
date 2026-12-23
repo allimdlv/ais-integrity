@@ -165,6 +165,11 @@ Of 1,400 planted jumps, 572 were missed: 565 needed less speed than the limit, a
 report close enough in time. The rule is weak on small jumps, and weaker for ships lying still,
 because they report less often.
 
+Still ships show 26% at 2 nautical miles but 28% at 1. That dip is chance: with 100 jumps per size, a
+result can easily shift by 5 points or more. Across 20 other random seeds on the same file, 2 miles
+scored higher overall, 32% against 28%. The gain is small because most still ships report every 3
+minutes, and at 50 knots a ship covers 2.5 miles in that time.
+
 **Flags on untouched data, at 50 knots**
 
 | Day | Flags | Events | Ships with a flag | Flags per ship per day |

@@ -201,4 +201,5 @@ def _explore(day: ScreenDay, score: DayScore) -> None:
                     f"{round_speed(speed, limit):g}" if pd.notna(speed) else "Not judged"
                     for speed in pairs["speed_kn"]],
                 "Flagged": ["Yes" if flagged else "No" for flagged in pairs["flagged"]],
-            }), hide_index=True)
+            }), hide_index=True, column_config={
+                "Speed needed (kn)": st.column_config.Column(alignment="right")})

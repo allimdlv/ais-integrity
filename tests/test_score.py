@@ -49,6 +49,12 @@ def test_one_close_neighbour_is_enough_to_catch_a_jump():
     assert outcome == CAUGHT
 
 
+def test_the_faster_of_the_two_pairs_counts():
+    # 5 miles in 9 minutes is too slow to flag. 5 miles back in one minute is not.
+    outcome, needed = outcomes([(0, 0), (540, 0), (600, 0)], 1, moved_to=5)
+    assert (outcome, needed) == (CAUGHT, pytest.approx(300, rel=0.005))
+
+
 def test_a_jump_with_no_close_neighbour_is_not_judged():
     assert outcomes([(0, 0), (3600, 0), (7200, 0)], 1, moved_to=20)[0] == NOT_JUDGED
     assert outcomes([(0, 0)], 0, moved_to=20)[0] == NOT_JUDGED  # the only report of its ship

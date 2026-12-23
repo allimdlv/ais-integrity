@@ -28,7 +28,7 @@ def page(day: ScreenDay) -> None:
                         height=640)
         st.caption("A line breaks where a ship was silent for more than "
                    f"{day.settings.longest_gap_minutes:g} minutes, and at a flagged pair. "
-                   "A dot is a single report.")
+                   "A dot is a single report, or a ship that stayed in one place.")
     cleaning_details(day)
     with st.expander("Ships as a table"):
         st.dataframe(day.ships, hide_index=True, column_config={
