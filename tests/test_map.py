@@ -108,6 +108,16 @@ def test_single_reports_are_dots_and_the_chosen_ship_is_drawn_apart():
     assert drawn["chosen-dots"] == []
 
 
+def test_a_ship_lying_still_gets_a_dot_even_after_thinning():
+    still = [("ship-0001", minute, 37.5 + minute % 2 / 10_000) for minute in range(300)]
+    moving = [("ship-0002", minute, 37.5 + minute / 1000) for minute in range(9)]
+    pieces = build_pieces(reports(*still, *moving), 10)
+    pieces["path"] = pieces["path"].map(thin_path)
+    drawn = layers_of(maps.ship_layers(pieces, pieces))
+    for name in ("all-dots", "chosen-dots"):
+        assert ["ship-0001" in d["tip"] for d in drawn[name]] == [True]
+
+
 def test_the_chosen_event_is_drawn_apart_from_other_flags():
     drawn = layers_of(maps.flag_layers(flags(1, 2, 2), chosen_event=2))
     assert (len(drawn["flags-lines"]), len(drawn["event-lines"])) == (1, 2)

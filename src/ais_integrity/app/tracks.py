@@ -9,6 +9,8 @@ import pandas as pd
 PIECE_COLUMNS = ["vessel_ref", "start", "end", "reports", "path"]
 
 THIN_DEGREES = 0.0002  # about 20 metres
+# On a map of the whole area this is about 2 pixels, too short to see as a line.
+TINY_DEGREES = 0.002  # about 200 metres
 
 
 def build_pieces(masked: pd.DataFrame, longest_gap_minutes: float,
@@ -52,6 +54,13 @@ def thin_path(path: list[list[float]]) -> list[list[float]]:
         if abs(point[0] - kept[-1][0]) > THIN_DEGREES or abs(point[1] - kept[-1][1]) > THIN_DEGREES:
             kept.append(point)
     return kept + path[-1:] if len(path) > 1 else kept
+
+
+def is_tiny(path: list[list[float]]) -> bool:
+    """True if a line along this path would be too short to see on a map of the whole area."""
+    longitudes, latitudes = zip(*path)
+    return (max(longitudes) - min(longitudes) <= TINY_DEGREES
+            and max(latitudes) - min(latitudes) <= TINY_DEGREES)
 
 
 def summarize_ships(pieces: pd.DataFrame) -> pd.DataFrame:

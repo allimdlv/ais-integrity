@@ -1,13 +1,18 @@
 """Tests for the scorecard page, run without a browser. Every ship is made up."""
 
+from dataclasses import replace
+from types import SimpleNamespace
+
 import pytest
 import yaml
 from streamlit.testing.v1 import AppTest
 
-from helpers import CONFIG, as_final_day, five_hours_of_two_ships
+from helpers import CONFIG, as_final_day, five_hours_of_two_ships, noaa_row, write_day
 
+from ais_integrity.app.data import Source, load_day
 from ais_integrity.score.command import main as ais_score
 from ais_integrity.score.hand_check import build_sheet, sheet_path
+from ais_integrity.settings import load_settings
 
 
 @pytest.fixture
@@ -90,3 +95,15 @@ def test_the_final_result_shows_only_if_it_is_the_one_that_was_saved(open_page, 
 
     app = open_page(final, config(limit_locked=True, speed_limit_knots=45))
     assert "already run" in app.warning[0].value and not app.metric
+
+
+def test_the_pairs_shown_reach_as_far_as_the_rule_does(tmp_path):
+    settings = replace(load_settings(CONFIG), longest_gap_minutes=30)
+    path = write_day(tmp_path, *(noaa_row("999000001", f"00:{minute}:00", 37.8)
+                                 for minute in ("00", "20", "40")))
+    day = load_day(Source(str(path), 0.0, str(tmp_path / "data"), settings))
+    middle = day.reports.iloc[1]
+    plant = SimpleNamespace(vessel_ref=middle.vessel_ref, time_utc=middle.time_utc,
+                            source_row=middle.source_row, latitude_planted=37.9,
+                            longitude_planted=-122.4)
+    assert len(day.pairs_after_planting(plant)) == 2

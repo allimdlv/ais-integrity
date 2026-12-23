@@ -34,13 +34,13 @@ def main(argv: list[str] | None = None) -> int:
         settings = load_settings(args.config)
         day = analyze_day(args.file, settings)
         flags = mask_ships(day.flags, args.data / "private" / "ship_refs.csv")
+        alerts = build_alerts(flags, settings)
+        for ending, convert in FORMATS.items():
+            path = args.data / "exports" / f"alerts-{day_in_name(args.file)}.{ending}"
+            write_private(path, convert(alerts))
+            print(f"Saved {len(alerts):,} alerts in {path}")
     except (LoadError, MaskingError, SettingsError, OSError) as e:
         p.exit(1, f"Error: {e}\n")
-    alerts = build_alerts(flags, settings)
-    for ending, convert in FORMATS.items():
-        path = args.data / "exports" / f"alerts-{day_in_name(args.file)}.{ending}"
-        write_private(path, convert(alerts))
-        print(f"Saved {len(alerts):,} alerts in {path}")
     print("Keep these files private. Ship IDs are masked, but exact times and positions can be "
           "matched to NOAA's public file.")
     return 0

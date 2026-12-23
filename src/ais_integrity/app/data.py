@@ -54,11 +54,11 @@ class ScreenDay:
     cleaning: CleanReport
     rule: RuleReport
 
-    def track_near(self, vessel_ref: str, start: pd.Timestamp, end: pd.Timestamp
-                   ) -> pd.DataFrame:
+    def track_near(self, vessel_ref: str, start: pd.Timestamp, end: pd.Timestamp,
+                   minutes: float = MINUTES_AROUND) -> pd.DataFrame:
         """One ship's reports around a moment. A ferry crosses the same water all day, so only
         the minutes around an event help to explain it."""
-        margin = pd.Timedelta(minutes=MINUTES_AROUND)
+        margin = pd.Timedelta(minutes=minutes)
         ship = self.reports[self.reports["vessel_ref"] == vessel_ref]
         return ship[ship["time_utc"].between(start - margin, end + margin)]
 
@@ -69,7 +69,9 @@ class ScreenDay:
 
     def pairs_after_planting(self, plant) -> pd.DataFrame:
         """The two pairs that a planted jump is part of, measured with the planted position."""
-        track = self.track_near(plant.vessel_ref, plant.time_utc, plant.time_utc)
+        # Reach at least as far as the rule does, whatever gap the settings allow.
+        track = self.track_near(plant.vessel_ref, plant.time_utc, plant.time_utc,
+                                max(MINUTES_AROUND, self.settings.longest_gap_minutes))
         moved = track["source_row"] == plant.source_row
         altered = track.assign(
             latitude=track["latitude"].mask(moved, plant.latitude_planted),

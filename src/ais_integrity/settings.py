@@ -24,9 +24,13 @@ def _number(value: object, name: str) -> float:
     # bool counts as a number in Python, so reject it by name.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise SettingsError(f"{name} must be a number")
-    if not math.isfinite(value):
+    try:
+        number = float(value)
+    except OverflowError:  # a whole number with hundreds of digits
+        number = math.inf
+    if not math.isfinite(number):
         raise SettingsError(f"{name} must be a finite number")
-    return float(value)
+    return number
 
 
 def _above_zero(value: object, name: str) -> float:

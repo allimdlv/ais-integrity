@@ -93,7 +93,8 @@ def test_random_damage_never_crashes_the_program(tmp_path, seed):
     "!!python/object/apply:os.system ['true']",
     "x: 2025-99-99",                    # looks like a date, but isn't one
     "\x00",
-], ids=["deep", "large", "code", "date", "zero byte"])
+    CONFIG.read_text().replace("speed_limit_knots: 50", "speed_limit_knots: 1" + "0" * 400),
+], ids=["deep", "large", "code", "date", "zero byte", "huge number"])
 def test_hostile_settings_are_refused(tmp_path, text):
     path = tmp_path / "config.yaml"
     path.write_text(text)
@@ -167,5 +168,15 @@ def test_commands_explain_a_folder_they_cannot_write_to(tmp_path, module, capsys
         return
     with pytest.raises(SystemExit) as stop:
         command.main([*args, "--data", str(blocked)])
+    assert stop.value.code == 1
+    assert capsys.readouterr().err.startswith("Error: ")
+
+
+def test_export_explains_when_only_its_own_folder_is_blocked(tmp_path, capsys):
+    (tmp_path / "exports").write_text("a file where a folder is needed")
+    command = importlib.import_module("ais_integrity.export.command")
+    with pytest.raises(SystemExit) as stop:
+        command.main([str(day_with_one_moved_point(tmp_path)), "--config", str(CONFIG),
+                      "--data", str(tmp_path)])
     assert stop.value.code == 1
     assert capsys.readouterr().err.startswith("Error: ")

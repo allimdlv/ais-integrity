@@ -72,6 +72,12 @@ def test_empty_values_stay_missing_and_zero_stays_zero(tmp_path):
     assert report.unreadable_values == 0
 
 
+def test_the_code_for_speed_not_available_is_not_read_as_a_speed(tmp_path):
+    table, report = load(tmp_path, row(sog="102.3"), row(sog="102.2"))
+    assert pd.isna(table.reported_speed_kn[0]) and table.reported_speed_kn[1] == 102.2
+    assert report.unreadable_values == 0
+
+
 def test_unreadable_values_become_missing_and_are_counted(tmp_path):
     table, report = load(tmp_path, row(sog="fast", time="yesterday", cog="nan"))
     assert table[["reported_speed_kn", "time_utc", "course_deg"]].isna().all(axis=None)
