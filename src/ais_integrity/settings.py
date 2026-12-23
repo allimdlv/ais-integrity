@@ -68,6 +68,14 @@ class Planting:
 
 
 @dataclass(frozen=True)
+class Confidence:
+    """The rules behind the low, medium and high labels on alerts."""
+
+    high_from_times_limit: float
+    small_time_fault_s: float
+
+
+@dataclass(frozen=True)
 class TestDays:
     __test__ = False  # the name starts with "Test", so tell pytest that this isn't one
 
@@ -88,6 +96,7 @@ class Settings:
     limit_locked: bool
     test_days: TestDays
     planting: Planting
+    confidence: Confidence
 
 
 def _section(data: object, name: str, expected: set[str]) -> dict:
@@ -127,6 +136,14 @@ def _planting(data: object) -> Planting:
         moving_above_knots=_above_zero(data["moving_above_knots"], "planting: moving_above_knots"))
 
 
+def _confidence(data: object) -> Confidence:
+    data = _section(data, "confidence", {"high_from_times_limit", "small_time_fault_s"})
+    values = {name: _above_zero(value, f"confidence: {name}") for name, value in data.items()}
+    if values["high_from_times_limit"] < 1:
+        raise SettingsError("confidence: high_from_times_limit must be 1 or more")
+    return Confidence(**values)
+
+
 def _test_days(data: object) -> TestDays:
     data = _section(data, "test_days", {"build", "set_limit", "final_test"})
     # type(), because a date with a time also counts as a date in Python.
@@ -147,7 +164,7 @@ def load_settings(path: Path) -> Settings:
         raise SettingsError(f"{path} is not valid YAML") from e
 
     data = _section(raw, str(path), {"area", "longest_gap_minutes", "speed_limit_knots", "limit_locked",
-                                     "test_days", "planting"})
+                                     "test_days", "planting", "confidence"})
     if not isinstance(data["limit_locked"], bool):
         raise SettingsError("limit_locked must be true or false")
     return Settings(
@@ -155,5 +172,5 @@ def load_settings(path: Path) -> Settings:
         longest_gap_minutes=_above_zero(data["longest_gap_minutes"], "longest_gap_minutes"),
         speed_limit_knots=_above_zero(data["speed_limit_knots"], "speed_limit_knots"),
         limit_locked=data["limit_locked"], test_days=_test_days(data["test_days"]),
-        planting=_planting(data["planting"]),
+        planting=_planting(data["planting"]), confidence=_confidence(data["confidence"]),
     )

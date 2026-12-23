@@ -10,6 +10,7 @@ import streamlit as st
 
 from ais_integrity.app.tracks import build_pieces, summarize_ships
 from ais_integrity.clean import CleanReport
+from ais_integrity.export import build_alerts
 from ais_integrity.masking import mask_ships
 from ais_integrity.pipeline import analyze_day
 from ais_integrity.rules.impossible_speed import RuleReport, explain
@@ -28,6 +29,7 @@ class ScreenDay:
     pieces: pd.DataFrame
     ships: pd.DataFrame
     flags: pd.DataFrame  # one row per flagged pair, with its explanation
+    alerts: list[dict]  # the same flags as alerts, in the same order
     nearby: dict[int, pd.DataFrame]  # per event: the ship's track just before and after it
     cleaning: CleanReport
     rule: RuleReport
@@ -45,8 +47,9 @@ def load_day(path: str, modified: float, settings: Settings, refs_path: str) -> 
     reports = mask_ships(day.cleaned, refs)
     flags = mask_ships(day.flags, refs)
     pieces = build_pieces(reports, settings.longest_gap_minutes, set(flags["source_row_end"]))
+    alerts = build_alerts(flags, settings)
     flags["why"] = [explain(flag) for flag in day.flags.itertuples()]
-    return ScreenDay(day.loading.source_file, settings, pieces, summarize_ships(pieces), flags,
+    return ScreenDay(day.loading.source_file, settings, pieces, summarize_ships(pieces), flags, alerts,
                      tracks_near_events(reports, flags, settings.longest_gap_minutes), day.cleaning, day.rule)
 
 
