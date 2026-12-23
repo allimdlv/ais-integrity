@@ -49,7 +49,8 @@ def test_a_folder_or_a_pipe_is_refused_without_waiting(tmp_path):
             analyze_day(path, SETTINGS)
 
 
-@pytest.mark.parametrize("ship", ["=1+1", "99900000", "9990000011", "٩٩٩٠٠٠٠٠١", "<b>999</b>"])
+@pytest.mark.parametrize("ship", ["=1+1", "99900000", "9990000011", "٩٩٩٠٠٠٠٠١",
+                                  "<b>999</b>"])
 def test_a_ship_id_that_is_not_nine_digits_counts_as_missing(tmp_path, ship):
     day = analyze_day(write_day(tmp_path, noaa_row(ship, "00:00:00", 37.5)), SETTINGS)
     assert day.loading.unreadable_values == day.cleaning.missing_ship == 1

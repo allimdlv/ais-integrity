@@ -9,11 +9,13 @@ from ais_integrity.app.data import ScreenDay
 from ais_integrity.clean import CleanReport
 
 
-# The theme in .streamlit/config.toml does almost all of the styling. These two have no theme option:
-# less empty space above the title, and hint text dark enough to read (7.7 to 1 on white).
+# The theme in .streamlit/config.toml does almost all of the styling. Two things have no theme
+# option: less empty space above the title, and hint text dark enough to read.
 STYLE = """<style>
 [data-testid="stMainBlockContainer"] { padding-top: 4.5rem; }
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: #465561; opacity: 1; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
+    color: #465561; opacity: 1;
+}
 </style>"""
 
 

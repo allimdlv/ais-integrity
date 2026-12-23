@@ -63,6 +63,13 @@ def test_confidence_labels(miles, gap_s, before, after, expected):
     assert label == expected and reason.endswith(".")
 
 
+def test_a_fast_ship_never_explains_two_places_in_one_second():
+    flag = SimpleNamespace(distance_nm=0.4, gap_s=0, speed_kn=1440, speed_limit_kn=50,
+                           reported_speed_start_kn=25, reported_speed_end_kn=25)
+    label, reason = confidence(flag, SETTINGS)
+    assert label == "low" and "fast ship" not in reason
+
+
 # --- Formats ----------------------------------------------------------------------------------
 
 def test_json_lines_has_one_complete_alert_per_line(alerts):
@@ -113,7 +120,8 @@ def test_command_saves_three_private_files_that_repeat_exactly(tmp_path, capsys)
         assert main([str(path), "--config", str(CONFIG), "--data", str(tmp_path / "data")]) == 0
         files = sorted((tmp_path / "data" / "exports").iterdir())
         saved.append([f.read_bytes() for f in files])
-    assert [f.name for f in files] == [f"alerts-2025-06-11.{e}" for e in ("csv", "geojson", "jsonl")]
+    assert [f.name for f in files] == [f"alerts-2025-06-11.{ending}"
+                                       for ending in ("csv", "geojson", "jsonl")]
     assert saved[0] == saved[1]
     assert all(b"999000001" not in content for content in saved[0])
     assert all(f.stat().st_mode & 0o077 == 0 for f in files)

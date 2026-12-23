@@ -10,7 +10,7 @@ import pytest
 from helpers import CONFIG, day_with_one_moved_point
 
 from ais_integrity.check import main
-from ais_integrity.rules.impossible_speed import explain, find_impossible_speeds
+from ais_integrity.rules.impossible_speed import explain, find_impossible_speeds, round_speed
 
 MILE = 1 / 60  # degrees of latitude
 
@@ -140,6 +140,18 @@ def test_explanation_gives_the_evidence_and_causes_without_blame():
 def test_explanation_of_a_same_second_pair():
     text = explain(check(("A", 0, 0), ("A", 0, 1))[0].iloc[0])
     assert "at the same second are 1.00 nautical miles apart" in text
+
+
+@pytest.mark.parametrize("speed, shown", [(64.9, 65), (50.4, 50.4), (49.6, 49.6), (50.04, 50.04),
+                                          (50, 50)])
+def test_a_speed_near_the_limit_is_never_shown_as_the_limit(speed, shown):
+    assert round_speed(speed, limit_kn=50) == shown
+
+
+def test_the_reason_for_a_flag_just_over_the_limit_makes_sense():
+    flags, _ = check(("A", 0, 0), ("A", 60, 0.84))
+    assert "needs 50 knots" not in explain(next(flags.itertuples()))
+    assert flags["speed_kn"][0] < 50.5
 
 
 def test_events_are_numbered_by_time_not_by_ship_id():

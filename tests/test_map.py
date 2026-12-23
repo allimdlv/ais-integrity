@@ -77,7 +77,7 @@ def layers_of(layers):
 
 def flags(*events):
     return pd.DataFrame({
-        "event": events, "vessel_ref": "ship-0001", "speed_kn": 80.0,
+        "event": events, "vessel_ref": "ship-0001", "speed_kn": 80.0, "speed_limit_kn": 50.0,
         "latitude_start": 37.5, "longitude_start": -122.4,
         "latitude_end": 37.6, "longitude_end": -122.3})
 
@@ -105,6 +105,7 @@ def test_the_chosen_event_is_drawn_apart_from_other_flags():
     assert (len(drawn["flags-lines"]), len(drawn["event-lines"])) == (1, 2)
     assert drawn["event-lines"][0]["start"] == [-122.4, 37.5]  # longitude first
     assert drawn["event-label"][0]["text"] == "Event 2"
+    assert drawn["event-label"][0]["point"][1] == 37.6  # above the northernmost ring
 
 
 @pytest.mark.parametrize("north, east", [(0.8, 0.7), (0.1, 0.001), (0.001, 0.1)])

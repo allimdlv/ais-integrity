@@ -10,7 +10,26 @@ from ais_integrity.app import map as maps
 from ais_integrity.app.data import MINUTES_AROUND, ScreenDay
 from ais_integrity.app.shared import cleaning_details, day_caption, picker, street_map_toggle
 from ais_integrity.export import FORMATS
-from ais_integrity.rules.impossible_speed import POSSIBLE_CAUSES, RULE_ID, RULE_VERSION
+from ais_integrity.rules.impossible_speed import (POSSIBLE_CAUSES, RULE_ID, RULE_VERSION,
+                                                 round_speed)
+
+
+def _key(meaning: str, color: str, width: int, ring: str = "") -> str:
+    """One entry of the map key: a line, with a ring at each end if `ring` gives its fill."""
+    end = (f'<span style="width:12px;height:12px;border-radius:50%;border:2px solid {color};'
+           f'background:{ring}"></span>') if ring else ""
+    line = f'<span style="width:22px;height:{width}px;background:{color}"></span>'
+    return ('<span style="display:inline-flex;align-items:center;margin-right:24px">'
+            f'{end}{line}{end}<span style="margin-left:8px">{meaning}</span></span>')
+
+
+# The same marks and colors as in map.py.
+MAP_KEY = '<div style="display:flex;flex-wrap:wrap;row-gap:8px">' + "".join([
+    _key("Flagged pair", "#B93C00", 2, ring="#FFFFFF"),
+    _key("Chosen event", "#B93C00", 4, ring="#B93C00"),
+    _key("Chosen ship", "#0B4A7A", 4),
+    _key("All tracks", "#5F8BB0", 2),
+]) + "</div>"
 
 
 def _event_name(event: pd.DataFrame) -> str:
@@ -28,7 +47,8 @@ def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
         "color": ["#0B4A7A", "#0B4A7A", "#B93C00"],
     })
     # A missing speed must read as missing, not as zero.
-    rows["label"] = [f"{k:.0f} knots" if pd.notna(k) else "Not given" for k in rows["knots"]]
+    rows["label"] = [f"{round_speed(k, speed_limit):g} knots" if pd.notna(k) else "Not given"
+                     for k in rows["knots"]]
     longest = max(float(flag.speed_kn), speed_limit) * 1.25  # leaves room for the labels
     base = alt.Chart(rows).encode(y=alt.Y("what:N", sort=None, title=None,
                                           axis=alt.Axis(labelFontSize=14, labelLimit=160,
@@ -51,7 +71,8 @@ def _evidence_table(event: pd.DataFrame) -> pd.DataFrame:
         "To (UTC)": event["time_end"].dt.strftime("%H:%M:%S"),
         "Gap (s)": event["gap_s"].astype(int),
         "Distance (nm)": event["distance_nm"].round(2),
-        "Speed needed (kn)": event["speed_kn"].round(0).astype(int),
+        "Speed needed (kn)": [round_speed(speed, limit) for speed, limit in
+                              zip(event["speed_kn"], event["speed_limit_kn"])],
         "Reported before (kn)": event["reported_speed_start_kn"],
         "Reported after (kn)": event["reported_speed_end_kn"],
         "First file row": event["source_row_start"],
@@ -109,10 +130,9 @@ def page(day: ScreenDay) -> None:
         layers = [*maps.ship_layers(day.pieces, near), maps.place_layer(),
                   *maps.flag_layers(event if zoom else day.flags, chosen)]
         st.pydeck_chart(maps.make_deck(layers, view, street_map), height=maps.MAP_HEIGHT)
-        st.caption("Rings joined by an orange line are a flagged pair. Filled rings are the event "
-                   "you chose. Turn the zoom off to see the others. The thick navy line is "
-                   f"that ship, {MINUTES_AROUND} minutes either way. Thin blue lines are all "
-                   "tracks of the day.")
+        st.html(MAP_KEY)
+        st.caption(f"The chosen ship is shown {MINUTES_AROUND} minutes either way. Turn the zoom "
+                   "off to see the other flagged pairs.")
     with right.container(border=True):
         st.subheader(f"Why event {chosen} was flagged")
         st.write(largest.why.split(" Possible causes:")[0])
