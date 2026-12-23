@@ -27,6 +27,7 @@ dev = [
 ais-check = "ais_integrity.check:main"
 ais-load-noaa = "ais_integrity.loaders.noaa:main"
 ais-record = "ais_integrity.recorder:main"
+ais-score = "ais_integrity.score.command:main"
 ais-summary = "ais_integrity.summary:main"
 
 [tool.setuptools.packages.find]
