@@ -12,3 +12,9 @@ toolbarMode = "minimal"
 
 [theme]
 base = "light"
+primaryColor = "#0B4A7A"
+textColor = "#17232E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6F9"
+borderColor = "#7D8B98"
+linkColor = "#0B4A7A"

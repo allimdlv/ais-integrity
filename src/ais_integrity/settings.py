@@ -1,4 +1,8 @@
-"""Read and check the settings file (config.yaml)."""
+"""Read and check the settings file (config.yaml).
+
+Every limit lives in that file. A wrong setting stops the program with a clear message, because a
+quiet mistake here would change every result.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +17,22 @@ class SettingsError(ValueError):
     """The settings file is missing something or holds a value that can't be right."""
 
 
+def _number(value: object, name: str) -> float:
+    # bool counts as a number in Python, so reject it by name.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SettingsError(f"{name} must be a number, got {value!r}")
+    if not math.isfinite(value):
+        raise SettingsError(f"{name} must be a finite number")
+    return float(value)
+
+
+def _above_zero(value: object, name: str) -> float:
+    number = _number(value, name)
+    if number <= 0:
+        raise SettingsError(f"{name} must be a number above 0")
+    return number
+
+
 @dataclass(frozen=True)
 class Area:
     """A rectangle in decimal degrees. Reports exactly on an edge are inside."""
@@ -24,12 +44,7 @@ class Area:
 
     def __post_init__(self):
         for name in ("lat_min", "lat_max", "lon_min", "lon_max"):
-            value = getattr(self, name)
-            # bool counts as a number in Python, so reject it by name.
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise SettingsError(f"area: {name} must be a number, got {value!r}")
-            if not math.isfinite(value):
-                raise SettingsError(f"area: {name} must be a finite number")
+            _number(getattr(self, name), f"area: {name}")
         # Range checks also catch most swapped latitude and longitude values.
         if not -90 <= self.lat_min < self.lat_max <= 90:
             raise SettingsError("area: need -90 <= lat_min < lat_max <= 90")
@@ -41,43 +56,41 @@ class Area:
                 and self.lon_min <= longitude <= self.lon_max)
 
 
-def _read(path: Path) -> dict:
+@dataclass(frozen=True)
+class Settings:
+    area: Area
+    longest_gap_minutes: float
+    speed_limit_knots: float
+
+
+def _section(data: object, name: str, expected: set[str]) -> dict:
+    """Check that a section holds exactly the expected settings.
+
+    An unknown name is refused, not ignored: it is usually a typing mistake, and ignoring it would
+    leave the old value in force without anyone noticing.
+    """
+    if not isinstance(data, dict):
+        raise SettingsError(f"{name} has no settings in it")
+    missing, unknown = expected - set(data), set(data) - expected
+    if missing:
+        raise SettingsError(f"{name} is missing: {', '.join(sorted(missing))}")
+    if unknown:
+        raise SettingsError(f"{name} has unknown settings: {', '.join(sorted(map(str, unknown)))}")
+    return data
+
+
+def load_settings(path: Path) -> Settings:
     try:
         # safe_load only builds plain values. yaml.load could run code from the file.
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except OSError as e:
         raise SettingsError(f"cannot read {path}: {e.strerror}") from e
     except (yaml.YAMLError, UnicodeDecodeError) as e:
         raise SettingsError(f"{path} is not valid YAML") from e
-    if not isinstance(data, dict):
-        raise SettingsError(f"{path} has no settings in it")
-    return data
 
-
-def load_area(path: Path) -> Area:
-    """Read the test area from the settings file."""
-    values = _read(path).get("area")
-    if not isinstance(values, dict):
-        raise SettingsError(f"{path} has no 'area' section")
-    expected = {"lat_min", "lat_max", "lon_min", "lon_max"}
-    if set(values) != expected:
-        raise SettingsError(f"area needs exactly these settings: {', '.join(sorted(expected))}")
-    return Area(**values)
-
-
-def _positive_number(path: Path, name: str) -> float:
-    value = _read(path).get(name)
-    if (isinstance(value, bool) or not isinstance(value, (int, float))
-            or not math.isfinite(value) or value <= 0):
-        raise SettingsError(f"{name} must be a number above 0")
-    return float(value)
-
-
-def load_longest_gap(path: Path) -> float:
-    """Read the longest time between two reports that still count as consecutive, in minutes."""
-    return _positive_number(path, "longest_gap_minutes")
-
-
-def load_speed_limit(path: Path) -> float:
-    """Read the speed limit, in knots."""
-    return _positive_number(path, "speed_limit_knots")
+    data = _section(raw, str(path), {"area", "longest_gap_minutes", "speed_limit_knots"})
+    return Settings(
+        area=Area(**_section(data["area"], "area", {"lat_min", "lat_max", "lon_min", "lon_max"})),
+        longest_gap_minutes=_above_zero(data["longest_gap_minutes"], "longest_gap_minutes"),
+        speed_limit_knots=_above_zero(data["speed_limit_knots"], "speed_limit_knots"),
+    )

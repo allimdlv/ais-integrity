@@ -6,7 +6,8 @@ about 60 knots. That makes the expected answers easy to check by hand.
 
 import pandas as pd
 import pytest
-import zstandard
+
+from helpers import CONFIG, day_with_one_moved_point
 
 from ais_integrity.check import main
 from ais_integrity.rules.impossible_speed import explain, find_impossible_speeds
@@ -141,16 +142,14 @@ def test_explanation_of_a_same_second_pair():
     assert "at the same second are 1.00 nautical miles apart" in text
 
 
+def test_events_are_numbered_by_time_not_by_ship_id():
+    # Numbering in ship ID order would hint at the real IDs after masking.
+    flags, _ = check(("A", 600, 0), ("A", 660, 5), ("B", 0, 0), ("B", 60, 5))
+    assert list(zip(flags["event"], flags["ship_id"])) == [(1, "B"), (2, "A")]
+
+
 def test_command_prints_counts_but_no_ship_ids(tmp_path, capsys):
-    header = "mmsi,base_date_time,longitude,latitude,sog,cog,vessel_type"
-    rows = [f"999000001,2025-06-11 00:0{i}:00,-122.4,{lat},1,2,60"
-            for i, lat in enumerate((37.5, 37.6, 37.5))]
-    day = tmp_path / "ais-2025-06-11.csv.zst"
-    day.write_bytes(zstandard.ZstdCompressor().compress("\n".join([header, *rows]).encode()))
-    config = tmp_path / "config.yaml"
-    config.write_text("area: {lat_min: 37.4, lat_max: 38.2, lon_min: -122.6, lon_max: -121.9}\n"
-                      "longest_gap_minutes: 10\nspeed_limit_knots: 50\n")
-    assert main([str(day), "--config", str(config)]) == 0
+    assert main([str(day_with_one_moved_point(tmp_path)), "--config", str(CONFIG)]) == 0
     out = capsys.readouterr().out
     assert "Flags above 50 knots:       2" in out
     assert "Grouped into events:      1" in out

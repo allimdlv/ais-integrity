@@ -6,6 +6,8 @@ import pandas as pd
 import pytest
 import zstandard
 
+from helpers import CONFIG
+
 from ais_integrity.loaders import COMMON_COLUMNS, LoadError
 from ais_integrity.loaders.noaa import load_noaa, main
 from ais_integrity.settings import Area
@@ -174,18 +176,14 @@ def test_endless_line_is_refused(tmp_path):
 # --- Command ----------------------------------------------------------------------------------
 
 def test_command_prints_counts_but_no_ship_details(tmp_path, capsys):
-    config = tmp_path / "config.yaml"
-    config.write_text("area: {lat_min: 37.4, lat_max: 38.2, lon_min: -122.6, lon_max: -121.9}")
-    assert main([str(write(tmp_path, row())), "--config", str(config)]) == 0
+    assert main([str(write(tmp_path, row())), "--config", str(CONFIG)]) == 0
     out = capsys.readouterr().out
     assert "Kept:              1" in out
     assert "999000001" not in out and "TEST SHIP" not in out
 
 
 def test_command_explains_a_bad_file_and_exits_with_an_error(tmp_path, capsys):
-    config = tmp_path / "config.yaml"
-    config.write_text("area: {lat_min: 37.4, lat_max: 38.2, lon_min: -122.6, lon_max: -121.9}")
     with pytest.raises(SystemExit) as exit_info:
-        main([str(tmp_path / "nope.zst"), "--config", str(config)])
+        main([str(tmp_path / "nope.zst"), "--config", str(CONFIG)])
     assert exit_info.value.code == 1
     assert "cannot read" in capsys.readouterr().err

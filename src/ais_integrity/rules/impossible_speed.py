@@ -87,12 +87,24 @@ def find_impossible_speeds(cleaned: pd.DataFrame, speed_limit_kn: float,
         "source_file": b["source_file"],
         "source_row_start": a["source_row"].astype("int64"), "source_row_end": b["source_row"],
     }).reset_index(drop=True)
+    flags = _number_events_by_time(flags)
 
     return flags, RuleReport(
         pairs=int(is_pair.sum()), judged=int(judged.sum()),
         over_longest_gap=int((is_pair & ~judged).sum()),
         same_second=int((judged & (gap_s == 0)).sum()), flags=len(flags),
         events=int(flags["event"].nunique()), ships_flagged=int(flags["ship_id"].nunique()))
+
+
+def _number_events_by_time(flags: pd.DataFrame) -> pd.DataFrame:
+    """Number events 1, 2, 3 by when they start, and sort the flags to match.
+
+    Until here they are in ship ID order. Keeping that would hint at the real IDs after masking.
+    """
+    first = flags.groupby("event").agg(time=("time_start", "min"), row=("source_row_start", "min"))
+    order = first.sort_values(["time", "row"]).index
+    flags["event"] = flags["event"].map({old: new for new, old in enumerate(order, start=1)})
+    return flags.sort_values(["event", "time_start", "source_row_start"], ignore_index=True)
 
 
 def explain(flag) -> str:

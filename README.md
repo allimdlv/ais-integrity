@@ -3,9 +3,9 @@
 I'm building a program that flags ship location reports that don't make sense, and measuring how
 often it is right, including what it misses and what it flags by mistake.
 
-> **Status: in development (week 2 of 6).** Loading, cleaning and mapping work today. **The
-> detection rule is not built yet, so there are no detection results to report.** This page was
-> last checked against the code on 2026-12-22.
+> **Status: in development (week 3 of 6).** The speed rule works, and its flags appear on a map with
+> the evidence behind them. **How often the rule is right has not been measured yet.** This page was
+> last checked against the code on 2026-12-23.
 
 **Contents:** [Background](#background) · [Inspiration](#inspiration) · [How it works](#how-it-works) ·
 [What it does today](#what-it-does-today) · [How to use it](#how-to-use-it) · [Dataset](#dataset) ·
@@ -73,26 +73,30 @@ unless I can explain it. The detection itself is a plain rule, not AI.
 flowchart LR
     A[NOAA daily file] --> B[Load and<br>keep test area]
     B --> C[Clean<br>and count]
+    C --> G[Speed rule]
     C --> D[Mask<br>ship IDs]
-    D --> E[Track map]
+    G --> D
+    D --> E[Track and<br>anomaly maps]
     C -.-> F[Plant fakes<br>in a copy]
-    F -.-> G[Speed rule]
-    C -.-> G
+    F -.-> G
     G -.-> H[Scorecard]
     G -.-> I[JSON Lines,<br>CSV, GeoJSON]
 ```
 
 Solid arrows work today. Dotted arrows are planned.
 
-**The rule (planned).** For two consecutive reports from one ship, calculate the speed needed to
+**The rule.** For two consecutive reports from one ship, calculate the speed needed to
 travel between them, and flag it if it is above the limit.
 
 | Setting | Starting value |
 | --- | --- |
 | Speed limit | 50 knots, adjusted on the second test day only, then locked |
 | Longest time gap checked | 10 minutes. Longer gaps are counted, not judged |
-| Zero or negative time gap | Skipped and counted |
+| Zero time gap | Treated as 1 second, because times are whole seconds. At 50 knots that allows about 26 metres |
 | Distance | WGS 84 geodesic, in nautical miles |
+
+One wrong position usually gives two flags: the jump away and the jump back. Flags in a row are
+grouped as one **event**, and both numbers are reported.
 
 **MITRE ATT&CK for ICS (planned).** Alerts can carry a "possible technique if malicious" reference:
 [T1692.002, Unauthorized Message: Reporting Message](https://attack.mitre.org/techniques/T1692/002/)
@@ -107,7 +111,8 @@ AIS on either page, so I treat this mapping as an analogy.
 | Clean: remove unusable reports and exact repeats, count odd ones | Working |
 | Mask ship IDs with random references | Working |
 | Map one day of tracks | Working |
-| Speed rule | Planned, week 3 |
+| Speed rule: flags, events and a plain-language reason for each | Working |
+| Position anomaly screen: each event on a map, with its evidence | Working |
 | Planted fakes, scorecard, exports | Planned, week 4 |
 | Final test and hand check of flags | Planned, week 5 |
 
@@ -123,6 +128,18 @@ results.
 | **Kept after cleaning** | **161,123** |
 | Kept but odd: same ship and time, different place | 4 |
 | Kept but odd: reported speed above 50 knots | 11 |
+
+The speed rule on the same file, at the starting limit of 50 knots:
+
+| Count | Number |
+| --- | --- |
+| Pairs of neighbouring reports | 160,674 |
+| Not judged: more than 10 minutes apart | 1,977 |
+| Judged | 158,697 |
+| **Flags** | **41, in 37 events, from 15 ships** |
+
+This is the build day, so it says nothing yet about how often the rule is right. Nobody has checked
+these flags by hand.
 
 I keep the odd reports on purpose. They may be the anomalies this tool looks for, and quietly
 deleting them would make my results look better than they are.
@@ -171,11 +188,14 @@ ais-check data/noaa/ais-2025-06-11.csv.zst
 This prints how many pairs of reports were judged and flagged. A flag is a position anomaly, not
 proof of a cause.
 
-**5. Open the map**
+**5. Open the screens**
 
 ```bash
-streamlit run src/ais_integrity/app/map.py -- data/noaa/ais-2025-06-11.csv.zst
+streamlit run src/ais_integrity/app/main.py -- data/noaa/ais-2025-06-11.csv.zst
 ```
+
+**Position anomalies** shows each event, why it was flagged and what else could explain it. **Ship
+tracks** shows every ship's reports for the day.
 
 It opens at `http://localhost:8501`, on your computer only, and works offline. The optional street
 map background needs internet: it asks the map company CARTO for the area you are looking at.
@@ -301,14 +321,17 @@ src/ais_integrity/
   loaders/           one file per data source
   clean/             bad-data checks and counts
   masking.py         random references in place of ship IDs
-  app/               track map
+  rules/             rule 1, impossible speed
+  pipeline.py        load, clean, check: the one path every command and screen uses
+  check.py           the ais-check command
+  app/               the screens
   settings.py        reads and checks config.yaml
   recorder.py, connections.py, summary.py    live-feed tools (parked)
 tests/               made-up data only, network blocked
 data/                your downloads, never committed
 ```
 
-Main tools: Python, pandas, zstandard, Streamlit, pydeck and pytest.
+Main tools: Python, pandas, pyproj, zstandard, Streamlit, pydeck and pytest.
 
 ## Sources
 
