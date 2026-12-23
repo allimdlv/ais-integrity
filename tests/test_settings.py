@@ -87,6 +87,14 @@ def test_the_lock_must_be_exactly_true_or_false(tmp_path, value):
         load_settings(changed(tmp_path, limit_locked=value))
 
 
+@pytest.mark.parametrize("name, value", [("small_time_fault_s", 0), ("small_time_fault_s", "x"),
+                                         ("high_from_times_limit", 0.5)])
+def test_bad_confidence_rules_are_refused(tmp_path, name, value):
+    rules = yaml.safe_load(CONFIG.read_text())["confidence"]
+    with pytest.raises(SettingsError, match=name):
+        load_settings(changed(tmp_path, confidence=rules | {name: value}))
+
+
 def test_an_unknown_setting_is_refused_by_name(tmp_path):
     # A typing mistake must not be ignored while the old value stays in force.
     with pytest.raises(SettingsError, match="unknown settings: speed_limit_knot"):

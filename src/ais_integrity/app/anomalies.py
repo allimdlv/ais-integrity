@@ -9,6 +9,7 @@ import streamlit as st
 from ais_integrity.app import map as maps
 from ais_integrity.app.data import MINUTES_AROUND_EVENT, ScreenDay
 from ais_integrity.app.shared import cleaning_details, day_caption, street_map_toggle
+from ais_integrity.export import FORMATS
 from ais_integrity.rules.impossible_speed import POSSIBLE_CAUSES, RULE_ID, RULE_VERSION
 
 
@@ -75,6 +76,19 @@ def _evidence_table(event: pd.DataFrame) -> pd.DataFrame:
     })
 
 
+def _downloads(day: ScreenDay) -> None:
+    with st.container(border=True):
+        st.subheader("Export all alerts")
+        st.write("Keep these files private. Ship IDs are masked, but exact times and positions can "
+                 "be matched to NOAA's public file.")
+        uses = {"jsonl": ("JSON Lines", "for security tools"), "csv": ("CSV", "for spreadsheets"),
+                "geojson": ("GeoJSON", "for maps")}
+        for column, (ending, convert) in zip(st.columns(3), FORMATS.items()):
+            name, use = uses[ending]
+            column.download_button(f"{name}, {use}", convert(day.alerts), width="stretch",
+                                   file_name=f"alerts.{ending}", on_click="ignore")
+
+
 def page(day: ScreenDay) -> None:
     limit, gap = day.settings.speed_limit_knots, day.settings.longest_gap_minutes
     st.title("Position anomalies")
@@ -119,6 +133,8 @@ def page(day: ScreenDay) -> None:
         st.write(largest.why.split(" Possible causes:")[0])
         if len(event) > 1:
             st.write(f"This is the largest of {len(event)} flags in a row, counted as one event.")
+        alert = day.alerts[event["speed_kn"].idxmax()]
+        st.markdown(f"**Confidence: {alert['confidence']}**  \n{alert['confidence_reason']}")
         st.markdown("**Speed the ship reported, against speed needed**")
         st.altair_chart(speed_chart(largest, limit), width="stretch")
         st.caption(f"The black line is the {limit:g} knot limit.")
@@ -130,4 +146,5 @@ def page(day: ScreenDay) -> None:
     st.dataframe(_evidence_table(event), hide_index=True)
     st.caption(f"Rule: {RULE_ID}, version {RULE_VERSION}. File rows point to the two reports in "
                f"{day.source_file}.")
+    _downloads(day)
     cleaning_details(day)

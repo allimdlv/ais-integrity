@@ -31,3 +31,11 @@ planting:
   jump_sizes_nm: [0.25, 0.5, 1, 2, 5, 10, 20]
   jumps_per_size: 100       # for moving ships, and as many again for still ones
   moving_above_knots: 1     # a ship reporting more than this counts as moving
+
+# Provisional, not yet agreed with Alli. The rules behind the low, medium and high labels on alerts:
+#   low     the ship's own reported speed would cover the distance if a time were a little off
+#   high    otherwise, if the speed needed is at least this many times the limit
+#   medium  everything else
+confidence:
+  small_time_fault_s: 75
+  high_from_times_limit: 2
