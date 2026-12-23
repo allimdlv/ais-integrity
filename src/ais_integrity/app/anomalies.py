@@ -7,8 +7,8 @@ import pandas as pd
 import streamlit as st
 
 from ais_integrity.app import map as maps
-from ais_integrity.app.data import MINUTES_AROUND_EVENT, ScreenDay
-from ais_integrity.app.shared import cleaning_details, day_caption, street_map_toggle
+from ais_integrity.app.data import MINUTES_AROUND, ScreenDay
+from ais_integrity.app.shared import cleaning_details, day_caption, picker, street_map_toggle
 from ais_integrity.export import FORMATS
 from ais_integrity.rules.impossible_speed import POSSIBLE_CAUSES, RULE_ID, RULE_VERSION
 
@@ -18,25 +18,6 @@ def _event_name(event: pd.DataFrame) -> str:
     count = len(event)
     return (f"Event {first.event} · {first.vessel_ref} · {first.time_start:%H:%M} UTC · "
             f"{count} flag{'s' if count > 1 else ''}")
-
-
-def _step(change: int, last: int) -> None:
-    st.session_state.event = min(max(st.session_state.event + change, 1), last)
-
-
-def _choose_event(flags: pd.DataFrame) -> int:
-    names = {number: _event_name(event) for number, event in flags.groupby("event")}
-    last = len(names)
-    if st.session_state.get("event") not in names:
-        st.session_state.event = 1
-    picker, back, forward = st.columns([4, 1, 1], vertical_alignment="bottom")
-    picker.selectbox("Event to review", list(names), format_func=names.get, key="event")
-    chosen = st.session_state.event
-    back.button("Previous", on_click=_step, args=(-1, last), disabled=chosen == 1,
-                width="stretch")
-    forward.button("Next", on_click=_step, args=(1, last), disabled=chosen == last,
-                   width="stretch")
-    return chosen
 
 
 def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
@@ -108,9 +89,11 @@ def page(day: ScreenDay) -> None:
         cleaning_details(day)
         return
 
-    chosen = _choose_event(day.flags)
+    names = {number: _event_name(event) for number, event in day.flags.groupby("event")}
+    chosen = picker("Event to review", names, key="event")
     event = day.flags[day.flags["event"] == chosen]
     largest = event.loc[event["speed_kn"].idxmax()]
+    near = day.pieces_near(largest.vessel_ref, event["time_start"].min(), event["time_end"].max())
 
     left, right = st.columns([3, 2], gap="medium")
     with left.container(border=True):
@@ -121,12 +104,12 @@ def page(day: ScreenDay) -> None:
         if zoom:
             view = maps.view_of([*event["latitude_start"], *event["latitude_end"]],
                                 [*event["longitude_start"], *event["longitude_end"]])
-        layers = [*maps.ship_layers(day.pieces, day.nearby[chosen]), maps.place_layer(),
+        layers = [*maps.ship_layers(day.pieces, near), maps.place_layer(),
                   *maps.flag_layers(day.flags, chosen)]
         st.pydeck_chart(maps.make_deck(layers, view, street_map), height=maps.MAP_HEIGHT)
         st.caption("Rings joined by an orange line are a flagged pair. Filled rings are the event "
                    "you chose. The thick navy line is where that ship was from "
-                   f"{MINUTES_AROUND_EVENT} minutes before to {MINUTES_AROUND_EVENT} minutes "
+                   f"{MINUTES_AROUND} minutes before to {MINUTES_AROUND} minutes "
                    "after. Thin blue lines are all tracks of the day.")
     with right.container(border=True):
         st.subheader(f"Why event {chosen} was flagged")

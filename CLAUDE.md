@@ -75,13 +75,13 @@ src/ais_integrity/
   loaders/     common record, NOAA loader
   masking.py   random references in place of ship IDs
   clean/       bad-data checks and counts
-  inject/      planted fakes and answer key    (planned)
+  inject/      planted fakes and answer key
   rules/       rule 1, impossible speed
   pipeline.py  load, clean, check: every command and screen goes through it
   check.py     runs the rule on one file (ais-check)
-  score/       results and scorecard           (planned)
-  export/      JSON Lines, CSV, GeoJSON        (planned)
-  app/         main.py starts the screens: position anomalies, ship tracks (scorecard planned)
+  score/       scoring, saved results (ais-score), hand-check sheet (ais-review)
+  export/      JSON Lines, CSV, GeoJSON (ais-export)
+  app/         main.py starts the screens: position anomalies, ship tracks, scorecard
 config.yaml    limits and settings (test area, longest gap, speed limit)
 tests/
 data/          never committed to GitHub

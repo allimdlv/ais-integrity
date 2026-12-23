@@ -40,3 +40,22 @@ def cleaning_details(day: ScreenDay) -> None:
                      f"{cleaning.received:,} reports removed"):
         st.dataframe(cleaning_table(cleaning, day.settings.speed_limit_knots), hide_index=True)
         st.caption("Odd-looking reports are kept, because they may be real anomalies.")
+
+
+def picker(label: str, names: dict[int, str], key: str) -> int:
+    """A list to pick from, with Previous and Next beside it. Returns the number picked."""
+    numbers = list(names)
+    if st.session_state.get(key) not in names:
+        st.session_state[key] = numbers[0]
+
+    def step(change: int) -> None:
+        st.session_state[key] = numbers[numbers.index(st.session_state[key]) + change]
+
+    choice, back, forward = st.columns([4, 1, 1], vertical_alignment="bottom")
+    choice.selectbox(label, numbers, format_func=names.get, key=key)
+    chosen = st.session_state[key]
+    back.button("Previous", key=f"{key}-back", on_click=step, args=(-1,),
+                disabled=chosen == numbers[0], width="stretch")
+    forward.button("Next", key=f"{key}-next", on_click=step, args=(1,),
+                   disabled=chosen == numbers[-1], width="stretch")
+    return chosen

@@ -32,3 +32,22 @@ def day_with_one_moved_point(folder: Path) -> Path:
                      noaa_row("999000001", "00:04:00", 37.804),
                      noaa_row("999000002", "00:00:30", 37.70),
                      noaa_row("999000002", "00:01:30", 37.70))
+
+
+def five_hours_of_two_ships(folder: Path) -> Path:
+    """Two ships with a report a minute: one sails, one lies still."""
+    rows = []
+    for minute in range(300):
+        time = f"{minute // 60:02d}:{minute % 60:02d}:00"
+        rows.append(noaa_row("999000001", time, round(37.5 + minute * 0.0015, 5)))
+        rows.append(noaa_row("999000002", time, 37.8, speed="0.0"))
+    return write_day(folder, *rows)
+
+
+def as_final_day(day_file: Path) -> Path:
+    """A made-up day, renamed and with its dates changed to those of the final test day."""
+    text = zstandard.ZstdDecompressor().decompressobj().decompress(day_file.read_bytes())
+    path = day_file.with_name("ais-2025-10-15.csv.zst")
+    path.write_bytes(zstandard.ZstdCompressor().compress(
+        text.replace(b"2025-06-11", b"2025-10-15")))
+    return path

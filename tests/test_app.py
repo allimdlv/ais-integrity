@@ -11,7 +11,7 @@ def run_app(tmp_path):
     def run(path, config=CONFIG):
         script = ("from pathlib import Path\nfrom ais_integrity.app.main import show\n"
                   f"show(Path({str(path)!r}), Path({str(config)!r}), "
-                  f"Path({str(tmp_path / 'refs.csv')!r}))")
+                  f"Path({str(tmp_path / 'data')!r}))")
         app = AppTest.from_string(script, default_timeout=60).run()
         assert not app.exception
         return app

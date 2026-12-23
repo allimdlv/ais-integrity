@@ -74,7 +74,7 @@ def track_layers(pieces: pd.DataFrame, name: str, color: list[int], opacity: flo
 
 def ship_layers(pieces: pd.DataFrame, chosen: pd.DataFrame) -> list[pdk.Layer]:
     """Every piece as a thin blue line, and the chosen pieces as thick navy lines on top."""
-    layers = track_layers(pieces, "all", TRACK_BLUE, 0.5 if chosen.empty else 0.25, 2)
+    layers = track_layers(pieces, "all", TRACK_BLUE, 0.5 if chosen.empty else 0.15, 2)
     if not chosen.empty:
         layers += track_layers(chosen, "chosen", NAVY, 1.0, 4)
     return layers
@@ -111,6 +111,36 @@ def flag_layers(flags: pd.DataFrame, chosen_event: int) -> list[pdk.Layer]:
                                     get_pixel_offset=[0, -24], background=True,
                                     get_background_color=[*WHITE, 230]))
     return layers
+
+
+def plant_layers(plant, pairs: pd.DataFrame) -> list[pdk.Layer]:
+    """A planted jump: hollow square for the original, filled diamond for the planted position.
+
+    The lines lead from the planted position to the reports before and after it. Orange still means
+    flagged, so a caught jump has at least one orange line and a missed one has none.
+    """
+    lines = pd.DataFrame({
+        "start": pairs[["longitude_start", "latitude_start"]].to_numpy().tolist(),
+        "end": pairs[["longitude_end", "latitude_end"]].to_numpy().tolist(),
+        "color": [FLAG_ORANGE if flagged else INK for flagged in pairs["flagged"]],
+        "tip": [f"Needs {speed:.0f} knots" if pd.notna(speed) else "Not judged: too far apart in time"
+                for speed in pairs["speed_kn"]],
+    })
+    marks = pd.DataFrame([
+        ("\u25a1", [plant.longitude_original, plant.latitude_original], "Original position"),
+        ("\u25c6", [plant.longitude_planted, plant.latitude_planted], "Planted position"),
+    ], columns=["shape", "point", "tip"])
+    return [
+        pdk.Layer("LineLayer", lines, id="plant-lines", get_source_position="start",
+                  get_target_position="end", get_color="color", get_width=3,
+                  width_units="'pixels'", pickable=True),
+        pdk.Layer("TextLayer", marks, id="plant-marks", get_text="shape", get_position="point",
+                  get_color=INK, get_size=30, character_set=pdk.types.String("\u25a1\u25c6"),
+                  pickable=True),
+        pdk.Layer("TextLayer", marks, id="plant-names", get_text="tip", get_position="point",
+                  get_color=INK, get_size=14, get_pixel_offset=[0, -26], background=True,
+                  get_background_color=[*WHITE, 230]),
+    ]
 
 
 def place_layer() -> pdk.Layer:
