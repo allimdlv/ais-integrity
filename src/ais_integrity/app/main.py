@@ -15,20 +15,21 @@ from pathlib import Path
 
 import streamlit as st
 
-from ais_integrity.app import anomalies, ship_tracks
-from ais_integrity.app.data import load_day
+from ais_integrity.app import anomalies, scorecard, ship_tracks
+from ais_integrity.app.data import Source, load_day
 from ais_integrity.loaders import LoadError
-from ais_integrity.masking import DEFAULT_REFS_PATH, MaskingError
+from ais_integrity.masking import MaskingError
 from ais_integrity.settings import SettingsError, load_settings
 
 
 def show(path: Path, config: Path = Path("config.yaml"),
-         refs_path: Path = DEFAULT_REFS_PATH) -> None:
+         data: Path = Path("data")) -> None:
     st.set_page_config(page_title="AIS Integrity Checker", layout="wide")
     try:
         settings = load_settings(config)
         modified = path.stat().st_mtime if path.exists() else 0.0
-        day = load_day(str(path), modified, settings, str(refs_path))
+        source = Source(str(path), modified, str(data), settings)
+        day = load_day(source)
     except (LoadError, MaskingError, SettingsError) as e:
         st.title("This day can't be shown")
         st.error(str(e))
@@ -41,6 +42,7 @@ def show(path: Path, config: Path = Path("config.yaml"),
         st.Page(partial(anomalies.page, day), title="Position anomalies", url_path="anomalies",
                 default=True),
         st.Page(partial(ship_tracks.page, day), title="Ship tracks", url_path="tracks"),
+        st.Page(partial(scorecard.page, source, day), title="Scorecard", url_path="scorecard"),
     ], position="top").run()
 
 

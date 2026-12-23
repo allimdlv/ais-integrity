@@ -3,13 +3,13 @@
 I'm building a program that flags ship location reports that don't make sense, and measuring how
 often it is right, including what it misses and what it flags by mistake.
 
-> **Status: in development (week 3 of 6).** The speed rule works, and its flags appear on a map with
-> the evidence behind them. **How often the rule is right has not been measured yet.** This page was
-> last checked against the code on 2026-12-23.
+> **Status: in development (week 4 of 6).** The rule, planted fakes, scorecard and exports work. **The
+> final test has not been run,** so every score below is a practice result. No flag has been checked
+> by hand yet. This page was last checked against the code on 2026-12-23.
 
 **Contents:** [Background](#background) · [Inspiration](#inspiration) · [How it works](#how-it-works) ·
 [What it does today](#what-it-does-today) · [How to use it](#how-to-use-it) · [Dataset](#dataset) ·
-[Testing plan](#how-it-will-be-tested) · [Scalability](#scalability) · [Limits](#limits) ·
+[Results](#results-so-far) · [Testing](#how-it-is-tested) · [Scalability](#scalability) · [Limits](#limits) ·
 [Safety and privacy](#safety-and-privacy) · [Sources](#sources)
 
 ## Background
@@ -77,13 +77,13 @@ flowchart LR
     C --> D[Mask<br>ship IDs]
     G --> D
     D --> E[Track and<br>anomaly maps]
-    C -.-> F[Plant fakes<br>in a copy]
-    F -.-> G
-    G -.-> H[Scorecard]
-    G -.-> I[JSON Lines,<br>CSV, GeoJSON]
+    C --> F[Plant fakes<br>in a copy]
+    F --> G
+    G --> H[Scorecard]
+    G --> I[JSON Lines,<br>CSV, GeoJSON]
 ```
 
-Solid arrows work today. Dotted arrows are planned.
+Fakes only ever go into the copy. The rule never sees the answer key.
 
 **The rule.** For two consecutive reports from one ship, calculate the speed needed to
 travel between them, and flag it if it is above the limit.
@@ -98,9 +98,9 @@ travel between them, and flag it if it is above the limit.
 One wrong position usually gives two flags: the jump away and the jump back. Flags in a row are
 grouped as one **event**, and both numbers are reported.
 
-**MITRE ATT&CK for ICS (planned).** Alerts can carry a "possible technique if malicious" reference:
+**MITRE ATT&CK for ICS.** Alerts carry a "possible technique if malicious" reference:
 [T1692.002, Unauthorized Message: Reporting Message](https://attack.mitre.org/techniques/T1692/002/)
-or [T0832, Manipulation of View](https://attack.mitre.org/techniques/T0832/). MITRE does not mention
+and [T0832, Manipulation of View](https://attack.mitre.org/techniques/T0832/). MITRE does not mention
 AIS on either page, so I treat this mapping as an analogy.
 
 ## What it does today
@@ -113,8 +113,11 @@ AIS on either page, so I treat this mapping as an analogy.
 | Map one day of tracks | Working |
 | Speed rule: flags, events and a plain-language reason for each | Working |
 | Position anomaly screen: each event on a map, with its evidence | Working |
-| Planted fakes, scorecard, exports | Planned, week 4 |
-| Final test and hand check of flags | Planned, week 5 |
+| Planted fakes with an answer key and a fixed seed | Working |
+| Scorecard: caught, missed and why, flags on untouched data | Working |
+| Alerts as JSON Lines, CSV and GeoJSON | Working. Wazuh and Elastic connections are untested |
+| Hand check of 50 flags | Sheet and counting work. Nothing has been checked yet |
+| Final test | Ready, and refused by the program until I lock the limit |
 
 **First real run, on the 2025-06-11 file.** These counts describe the data. They are not detection
 results.
@@ -138,11 +141,41 @@ The speed rule on the same file, at the starting limit of 50 knots:
 | Judged | 158,697 |
 | **Flags** | **41, in 37 events, from 15 ships** |
 
-This is the build day, so it says nothing yet about how often the rule is right. Nobody has checked
-these flags by hand.
-
 I keep the odd reports on purpose. They may be the anomalies this tool looks for, and quietly
 deleting them would make my results look better than they are.
+
+## Results so far
+
+**These are practice results.** I wrote the code on 11 June and use 13 August to choose the limit, so
+neither day counts as the test.
+
+**Planted jumps caught, at 50 knots, on 11 June** (100 planted for each number)
+
+| Jump | Moving ships | Still ships |
+| --- | --- | --- |
+| 0.25 nautical miles | 0% | 0% |
+| 0.5 | 7% | 2% |
+| 1 | 70% | 28% |
+| 2 | 98% | 26% |
+| 5 | 100% | 99% |
+| 10 | 100% | 100% |
+| 20 | 100% | 98% |
+
+Of 1,400 planted jumps, 572 were missed: 565 needed less speed than the limit, and 7 had no other
+report close enough in time. The rule is weak on small jumps, and weaker for ships lying still,
+because they report less often.
+
+**Flags on untouched data, at 50 knots**
+
+| Day | Flags | Events | Ships with a flag | Flags per ship per day |
+| --- | --- | --- | --- | --- |
+| 11 June | 41 | 37 | 15 of 449 | 0.09 |
+| 13 August | 1,120 | 552 | 63 of 448 | 2.50 |
+
+These are possible false alarms, not confirmed ones. August has 27 times as many, and the likely
+reason is a fault in the data: many odd reports sit where the same ship was exactly 20,000 seconds
+(about five and a half hours) earlier. I could check this for 64 of the reports that jump away and
+back, and 59 matched, against about 15% for random delays. For the rest it is unproven.
 
 ## How to use it
 
@@ -188,20 +221,37 @@ ais-check data/noaa/ais-2025-06-11.csv.zst
 This prints how many pairs of reports were judged and flagged. A flag is a position anomaly, not
 proof of a cause.
 
-**5. Open the screens**
+**5. Score the rule on planted fakes**
+
+```bash
+ais-score data/noaa/ais-2025-06-11.csv.zst
+```
+
+This prints the results above and saves them in `data/results/`. The answer key goes to
+`data/private/`, because it holds real ship IDs. Add `--limits 40 50 60` to compare speed limits.
+
+**6. Save the alerts, or start a hand check**
+
+```bash
+ais-export data/noaa/ais-2025-06-11.csv.zst    # three files in data/exports/
+ais-review data/noaa/ais-2025-06-11.csv.zst    # a sheet in data/review/ with up to 50 flags
+```
+
+**7. Open the screens**
 
 ```bash
 streamlit run src/ais_integrity/app/main.py -- data/noaa/ais-2025-06-11.csv.zst
 ```
 
 **Position anomalies** shows each event, why it was flagged and what else could explain it. **Ship
-tracks** shows every ship's reports for the day.
+tracks** shows every ship's reports for the day. **Scorecard** shows what was caught and missed, and
+lets you look at each planted jump.
 
 It opens at `http://localhost:8501`, on your computer only, and works offline. The optional street
 map background needs internet: it asks the map company CARTO for the area you are looking at.
 
-**Settings** are in [`config.yaml`](config.yaml): the test area, the longest time gap and the speed
-limit.
+**Settings** are in [`config.yaml`](config.yaml): the area, the limits, the test days, the planted
+fakes and the confidence rules.
 
 <details>
 <summary><b>Optional: live-feed tools</b> (parked until version 3)</summary>
@@ -247,16 +297,17 @@ building and tuning.
 I make no claims about identity tampering. All three days are Wednesdays from June to
 October, so the results won't show how the rule does on weekends or in winter.
 
-## How it will be tested
-
-I haven't run anything in this section yet.
+## How it is tested
 
 - **Planted fakes:** jumps of 0.25, 0.5, 1, 2, 5, 10 and 20 nautical miles in a copy of the data,
-  with an answer key and a fixed random seed.
+  with an answer key and a fixed random seed. The same seed gives the same fakes.
 - **A test that can fail:** at the typical 70-second gap for moving ships, 50 knots is only about 1
-  nautical mile. Most smaller jumps should be missed, and the scorecard will show that.
-- **What gets reported:** the share caught at each jump size, false alarms per ship per day, a hand
-  check of 50 flags (or all, if fewer), bad data removed, and what was missed and why.
+  nautical mile. Most smaller jumps should be missed, and they are.
+- **No free credit:** a jump planted on a report that was already flagged is left out of the score.
+- **What gets reported:** the share caught at each jump size, flags per ship per day, a hand check of
+  50 flags (or all, if fewer), bad data removed, and what was missed and why.
+- **One final test:** the program refuses to open the final day until the limit is locked. After
+  that, only the first result counts.
 - **Known weakness:** real NOAA traffic is unlabelled, not proven clean. Some "false alarms" may be
   real anomalies.
 
@@ -273,6 +324,8 @@ I haven't tested a larger area, or many days at once.
 - 10,000 ships reporting once a minute make 14.4 million reports a day.
 - At one false alarm per 100 ships per day, those ships would still give an analyst 100 alerts a day
   to check.
+
+The 13 August file fits that warning: one day of faulty data gave 1,120 flags.
 
 **Built to grow:** each data source has its own loader, and every loader produces the same common
 record. A new source needs a new loader, not new rules.
@@ -300,6 +353,7 @@ version 2, I plan to ask two or three analysts to review sample alerts.
 ## Limits
 
 - It can show that a report doesn't make sense. It cannot show why, or where the ship really was.
+- It never sees a jump that leaves the test area, because the loader keeps only reports inside it.
 - One rule won't catch small jumps, slow drifts or false identities.
 - It works on past data only, not live traffic.
 - It is rule-based. It uses no machine learning.
@@ -316,7 +370,7 @@ version 2, I plan to ask two or three analysts to review sample alerts.
 ## Project layout
 
 ```text
-config.yaml          settings: test area, longest time gap, speed limit
+config.yaml          every limit and setting
 src/ais_integrity/
   loaders/           one file per data source
   clean/             bad-data checks and counts
@@ -324,6 +378,9 @@ src/ais_integrity/
   rules/             rule 1, impossible speed
   pipeline.py        load, clean, check: the one path every command and screen uses
   check.py           the ais-check command
+  inject/            planted fakes and the answer key
+  score/             scoring, saved results and the hand-check sheet
+  export/            alerts as JSON Lines, CSV and GeoJSON
   app/               the screens
   settings.py        reads and checks config.yaml
   recorder.py, connections.py, summary.py    live-feed tools (parked)

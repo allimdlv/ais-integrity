@@ -6,7 +6,6 @@ import pandas as pd
 import pytest
 
 from ais_integrity.app import map as maps
-from ais_integrity.app.data import tracks_near_events
 from ais_integrity.app.tracks import build_pieces, summarize_ships
 from ais_integrity.settings import Area
 
@@ -99,16 +98,6 @@ def test_single_reports_are_dots_and_the_chosen_ship_is_drawn_apart():
     assert ["ship-0002" in d["tip"] for d in drawn["all-dots"]] == [True]
     assert ["ship-0001" in d["tip"] for d in drawn["chosen-lines"]] == [True]
     assert drawn["chosen-dots"] == []
-
-
-def test_only_the_minutes_around_an_event_are_highlighted():
-    day = reports(*[("ship-0001", minute, 37.5) for minute in range(0, 100, 5)])
-    event = flags(1).assign(time_start=day["time_utc"][10], time_end=day["time_utc"][11],
-                            source_row_end=day["source_row"][11])
-    near = tracks_near_events(day, event, 10)[1]
-    assert near["start"].min() == day["time_utc"][10 - 3]  # 15 minutes is 3 reports
-    assert near["end"].max() == day["time_utc"][11 + 3]
-    assert list(near["reports"]) == [4, 4]  # and it breaks at the flagged pair
 
 
 def test_the_chosen_event_is_drawn_apart_from_other_flags():

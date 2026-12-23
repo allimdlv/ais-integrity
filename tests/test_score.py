@@ -5,9 +5,8 @@ import json
 import pandas as pd
 import pytest
 import yaml
-import zstandard
 
-from helpers import CONFIG, noaa_row, write_day
+from helpers import CONFIG, as_final_day, five_hours_of_two_ships
 
 from ais_integrity.pipeline import analyze_day
 from ais_integrity.rules.impossible_speed import flag_pairs, measure_pairs
@@ -70,13 +69,7 @@ def test_a_flag_elsewhere_does_not_count_as_catching_the_jump():
 
 @pytest.fixture
 def day_file(tmp_path):
-    """Two ships for five hours, a report a minute: one sails, one lies still."""
-    rows = []
-    for minute in range(300):
-        time = f"{minute // 60:02d}:{minute % 60:02d}:00"
-        rows.append(noaa_row("999000001", time, round(37.5 + minute * 0.0015, 5)))
-        rows.append(noaa_row("999000002", time, 37.8, speed="0.0"))
-    return write_day(tmp_path, *rows)
+    return five_hours_of_two_ships(tmp_path)
 
 
 @pytest.fixture
@@ -137,15 +130,6 @@ def test_comparing_limits_saves_nothing(day_file, config, tmp_path, capsys):
 
 # --- The final test ---------------------------------------------------------------------------
 
-def as_final(day_file, tmp_path):
-    """The made-up day, renamed and with its dates changed to those of the final day."""
-    text = zstandard.ZstdDecompressor().decompressobj().decompress(day_file.read_bytes())
-    path = tmp_path / "ais-2025-10-15.csv.zst"
-    path.write_bytes(zstandard.ZstdCompressor().compress(
-        text.replace(b"2025-06-11", b"2025-10-15")))
-    return path
-
-
 def refused(capsys, *args):
     with pytest.raises(SystemExit) as stop:
         run(*args)
@@ -156,12 +140,12 @@ def refused(capsys, *args):
 
 
 def test_the_final_test_waits_for_the_lock(day_file, config, tmp_path, capsys):
-    final = as_final(day_file, tmp_path)
+    final = as_final_day(day_file)
     assert "stays closed" in refused(capsys, final, config(), tmp_path)
 
 
 def test_the_final_test_counts_once(day_file, config, tmp_path, capsys):
-    final = as_final(day_file, tmp_path)
+    final = as_final_day(day_file)
     assert run(final, config(limit_locked=True), tmp_path) == 0
     assert run(final, config(limit_locked=True), tmp_path) == 0  # repeating it is fine
     capsys.readouterr()
