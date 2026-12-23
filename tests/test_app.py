@@ -73,7 +73,7 @@ def test_an_empty_area_is_explained(run_app, tmp_path):
 
 
 def test_a_missing_file_is_explained(run_app, tmp_path):
-    assert "cannot read" in run_app(tmp_path / "nope.csv.zst").error[0].value
+    assert "cannot read" in run_app(tmp_path / "ais-2025-06-11.csv.zst").error[0].value
 
 
 def test_bad_settings_are_explained(run_app, tmp_path):

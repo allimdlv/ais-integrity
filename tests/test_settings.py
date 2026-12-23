@@ -1,5 +1,7 @@
 """Tests for the settings file."""
 
+from datetime import date
+
 import pytest
 import yaml
 
@@ -28,6 +30,10 @@ def test_the_real_settings_file_holds_the_agreed_values():
     settings = load_settings(CONFIG)
     assert settings.area == Area(37.4, 38.2, -122.6, -121.9)
     assert (settings.longest_gap_minutes, settings.speed_limit_knots) == (10, 50)
+    assert settings.planting.jump_sizes_nm == (0.25, 0.5, 1, 2, 5, 10, 20)
+    days = settings.test_days
+    assert [days.role_of(date(2025, month, day)) for month, day in
+            ((6, 11), (8, 13), (10, 15), (1, 1))] == ["build", "set_limit", "final_test", "other"]
 
 
 def test_edges_are_inside_and_just_past_them_is_outside():
@@ -56,6 +62,29 @@ def test_swapped_latitude_and_longitude_are_refused(tmp_path):
 def test_bad_limits_are_refused(tmp_path, name, value):
     with pytest.raises(SettingsError, match=name):
         load_settings(changed(tmp_path, **{name: value}))
+
+
+@pytest.mark.parametrize("name, value", [
+    ("seed", 1.5), ("seed", True), ("seed", -1), ("jumps_per_size", 0), ("jumps_per_size", "ten"),
+    ("jump_sizes_nm", []), ("jump_sizes_nm", 5), ("jump_sizes_nm", [1, -2]),
+    ("jump_sizes_nm", [1, 1]), ("moving_above_knots", 0)])
+def test_bad_planting_settings_are_refused(tmp_path, name, value):
+    planting = yaml.safe_load(CONFIG.read_text())["planting"]
+    with pytest.raises(SettingsError, match=name):
+        load_settings(changed(tmp_path, planting=planting | {name: value}))
+
+
+@pytest.mark.parametrize("value", ["2025-13-45", None, 20251015, date(2025, 6, 11)])
+def test_bad_or_repeated_test_days_are_refused(tmp_path, value):
+    days = yaml.safe_load(CONFIG.read_text())["test_days"]
+    with pytest.raises(SettingsError, match="test_days"):
+        load_settings(changed(tmp_path, test_days=days | {"final_test": value}))
+
+
+@pytest.mark.parametrize("value", ["yes please", 1, None])
+def test_the_lock_must_be_exactly_true_or_false(tmp_path, value):
+    with pytest.raises(SettingsError, match="limit_locked"):
+        load_settings(changed(tmp_path, limit_locked=value))
 
 
 def test_an_unknown_setting_is_refused_by_name(tmp_path):

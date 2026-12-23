@@ -1,16 +1,18 @@
 """Tests for the NOAA loader. Every file here is made up inside the test; no ship is real."""
 
 import hashlib
+from dataclasses import replace
+from pathlib import Path
 
 import pandas as pd
 import pytest
 import zstandard
 
-from helpers import CONFIG
+from helpers import CONFIG, noaa_row, write_day
 
 from ais_integrity.loaders import COMMON_COLUMNS, LoadError
-from ais_integrity.loaders.noaa import load_noaa, main
-from ais_integrity.settings import Area
+from ais_integrity.loaders.noaa import day_in_name, load_noaa, main, open_day
+from ais_integrity.settings import Area, load_settings
 
 BAY = Area(lat_min=37.4, lat_max=38.2, lon_min=-122.6, lon_max=-121.9)
 HEADER = ("mmsi,base_date_time,longitude,latitude,sog,cog,heading,vessel_name,imo,call_sign,"
@@ -184,6 +186,47 @@ def test_command_prints_counts_but_no_ship_details(tmp_path, capsys):
 
 def test_command_explains_a_bad_file_and_exits_with_an_error(tmp_path, capsys):
     with pytest.raises(SystemExit) as exit_info:
-        main([str(tmp_path / "nope.zst"), "--config", str(CONFIG)])
+        main([str(tmp_path / "ais-2025-06-11.csv.zst"), "--config", str(CONFIG)])
     assert exit_info.value.code == 1
     assert "cannot read" in capsys.readouterr().err
+
+
+# --- Which day may be opened ------------------------------------------------------------------
+
+def settings(locked=False):
+    return replace(load_settings(CONFIG), limit_locked=locked)
+
+
+def test_the_final_day_is_refused_without_opening_it(tmp_path):
+    # The file does not exist. "final test day", not "cannot read", proves nobody tried to open it.
+    with pytest.raises(LoadError, match="final test day"):
+        open_day(tmp_path / "ais-2025-10-15.csv.zst", settings())
+
+
+def final_day_rows(folder, day):
+    row = noaa_row("999000001", "00:00:00", 37.5).replace("2025-06-11", "2025-10-15")
+    return write_day(folder, row, day=day)
+
+
+def test_the_final_day_is_refused_under_another_name(tmp_path):
+    with pytest.raises(LoadError, match="final test day"):
+        open_day(final_day_rows(tmp_path, "2025-06-11"), settings())
+
+
+def test_the_final_day_opens_once_the_limit_is_locked(tmp_path):
+    table, _ = open_day(final_day_rows(tmp_path, "2025-10-15"), settings(locked=True))
+    assert len(table) == 1
+
+
+def test_a_file_from_another_day_than_its_name_is_refused(tmp_path):
+    path = write_day(tmp_path, noaa_row("999000001", "00:00:00", 37.5), day="2025-06-12")
+    with pytest.raises(LoadError, match="another day"):
+        open_day(path, settings())
+
+
+@pytest.mark.parametrize("name", [
+    "data.csv.zst", "ais-2025-06-11.csv", "ais-2025-13-45.csv.zst", "ais-2025-06-11.csv.zst\n",
+    "ais-2025-06-11.csv.zst.csv.zst", "![x](http:evil).csv.zst"])
+def test_other_file_names_are_refused(name):
+    with pytest.raises(LoadError, match="file name must look like"):
+        day_in_name(Path(name))

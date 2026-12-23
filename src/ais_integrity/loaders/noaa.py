@@ -16,8 +16,9 @@ import argparse
 import csv
 import hashlib
 import math
+import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Iterator
 
@@ -25,10 +26,11 @@ import pandas as pd
 import zstandard
 
 from ais_integrity.loaders import COMMON_COLUMNS, LoadError
-from ais_integrity.settings import Area, SettingsError, load_settings
+from ais_integrity.settings import Area, Settings, SettingsError, load_settings
 
 SOURCE_NAME = "noaa-marine-cadastre"
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
+FILE_NAME = re.compile(r"ais-(\d{4}-\d{2}-\d{2})\.csv\.zst", re.ASCII)
 CHUNK_BYTES = 1024 * 1024
 MAX_LINE_BYTES = 64 * 1024  # real lines are about 100 bytes
 
@@ -118,6 +120,41 @@ def _time(text: str) -> datetime | None:
         return None
 
 
+def day_in_name(path: Path) -> date:
+    """The day a NOAA file covers, from its name. Any other kind of name is refused.
+
+    Names end up on screens and in exported files, so a strict pattern also keeps unwanted text out
+    of both.
+    """
+    match = FILE_NAME.fullmatch(path.name)
+    try:
+        return date.fromisoformat(match[1])
+    except (TypeError, ValueError):  # no match, or a day that doesn't exist
+        raise LoadError("the file name must look like ais-2025-06-11.csv.zst. "
+                        "Keep the name that NOAA gave it.") from None
+
+
+def open_day(path: Path, settings: Settings) -> tuple[pd.DataFrame, LoadReport]:
+    """Load one day, but refuse the final test day until the limit is locked.
+
+    Looking at that day early would spoil the test, because the limit could then be tuned to it.
+    Every command and screen loads files through here.
+    """
+    final, locked_out = settings.test_days.final_test, LoadError(
+        f"{settings.test_days.final_test} is the final test day. It stays closed until the speed "
+        "limit is confirmed and limit_locked is true in the settings file.")
+    day = day_in_name(path)
+    if day == final and not settings.limit_locked:
+        raise locked_out  # before the file is opened
+    table, report = load_noaa(path, settings.area)
+    dates = set(table["time_utc"].dropna().dt.date)
+    if final in dates and not settings.limit_locked:
+        raise locked_out  # the final day under another name
+    if dates - {day}:
+        raise LoadError(f"{path.name} holds reports from another day than its name says")
+    return table, report
+
+
 def load_noaa(path: Path, area: Area) -> tuple[pd.DataFrame, LoadReport]:
     """Return the area's reports as common records, sorted by ship and time, plus the counts."""
     try:
@@ -203,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="Settings file (default: config.yaml)")
     args = p.parse_args(argv)
     try:
-        table, report = load_noaa(args.file, load_settings(args.config).area)
+        table, report = open_day(args.file, load_settings(args.config))
     except (LoadError, SettingsError) as e:
         p.exit(1, f"Error: {e}\n")
     print(format_report(table, report))

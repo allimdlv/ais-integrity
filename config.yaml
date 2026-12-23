@@ -14,3 +14,20 @@ longest_gap_minutes: 10
 
 # Speed limit in knots. Starting value: adjusted on the second day only, then locked.
 speed_limit_knots: 50
+
+# Change this to true only when Alli has confirmed the speed limit. Until then the program refuses
+# to open the final test day.
+limit_locked: false
+
+# Three separate days, so that the rule is never graded on data it was tuned on.
+test_days:
+  build: 2025-06-11
+  set_limit: 2025-08-13
+  final_test: 2025-10-15
+
+# Fake jumps, planted in a copy of the data to measure what the rule catches.
+planting:
+  seed: 2025                # the same seed always gives the same fakes
+  jump_sizes_nm: [0.25, 0.5, 1, 2, 5, 10, 20]
+  jumps_per_size: 100       # for moving ships, and as many again for still ones
+  moving_above_knots: 1     # a ship reporting more than this counts as moving
