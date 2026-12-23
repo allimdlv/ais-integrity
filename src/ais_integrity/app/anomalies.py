@@ -49,7 +49,7 @@ def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
     # A missing speed must read as missing, not as zero.
     rows["label"] = [f"{round_speed(k, speed_limit):g} knots" if pd.notna(k) else "Not given"
                      for k in rows["knots"]]
-    longest = max(float(flag.speed_kn), speed_limit) * 1.25  # leaves room for the labels
+    longest = max(float(flag.speed_kn), speed_limit) * 1.4  # leaves room for the labels
     base = alt.Chart(rows).encode(y=alt.Y("what:N", sort=None, title=None,
                                           axis=alt.Axis(labelFontSize=14, labelLimit=160,
                                                         ticks=False, domain=False)))

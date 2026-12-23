@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from ais_integrity.app import map as maps
-from ais_integrity.app.tracks import build_pieces, summarize_ships
+from ais_integrity.app.tracks import build_pieces, summarize_ships, thin_path
 from ais_integrity.settings import Area
 
 BAY = Area(37.4, 38.2, -122.6, -121.9)
@@ -66,6 +66,14 @@ def test_ship_table_adds_up_its_pieces():
         ("ship-0002", 60, 37.5)), 10))
     assert ships[["vessel_ref", "reports", "pieces"]].values.tolist() == [
         ["ship-0002", 3, 2], ["ship-0001", 1, 1]]
+
+
+def test_thinning_keeps_both_ends_and_drops_only_points_too_close_to_see():
+    still = [[-122.4, 37.5 + n / 1_000_000] for n in range(100)]
+    assert thin_path(still) == [still[0], still[-1]]
+    moving = [[-122.4, 37.5 + n / 100] for n in range(100)]
+    assert thin_path(moving) == moving
+    assert thin_path(still[:1]) == still[:1]
 
 
 # --- Maps ------------------------------------------------------------------------------------

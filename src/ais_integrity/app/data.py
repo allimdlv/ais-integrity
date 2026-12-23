@@ -13,7 +13,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from ais_integrity.app.tracks import build_pieces, summarize_ships
+from ais_integrity.app.tracks import build_pieces, summarize_ships, thin_path
 from ais_integrity.clean import CleanReport
 from ais_integrity.export import build_alerts
 from ais_integrity.loaders.noaa import day_in_name
@@ -47,7 +47,7 @@ class ScreenDay:
     role: str  # build, set_limit, final_test or other
     settings: Settings
     reports: pd.DataFrame
-    pieces: pd.DataFrame
+    pieces: pd.DataFrame  # the paths are thinned for drawing
     ships: pd.DataFrame
     flags: pd.DataFrame  # one row per flagged pair, with its explanation
     alerts: list[dict]  # the same flags as alerts, in the same order
@@ -97,6 +97,7 @@ def load_day(source: Source) -> ScreenDay:
     alerts = build_alerts(flags, settings)
     flags["why"] = [explain(flag) for flag in day.flags.itertuples()]
     pieces = build_pieces(reports, settings.longest_gap_minutes, set(flags["source_row_end"]))
+    pieces["path"] = pieces["path"].map(thin_path)
     return ScreenDay(day.loading.source_file, settings.test_days.role_of(_date(source)), settings,
                      reports, pieces, summarize_ships(pieces), flags, alerts, day.cleaning,
                      day.rule)
