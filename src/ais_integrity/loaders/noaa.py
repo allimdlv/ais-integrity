@@ -25,7 +25,7 @@ import pandas as pd
 import zstandard
 
 from ais_integrity.loaders import COMMON_COLUMNS, LoadError
-from ais_integrity.settings import Area, SettingsError, load_area
+from ais_integrity.settings import Area, SettingsError, load_settings
 
 SOURCE_NAME = "noaa-marine-cadastre"
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -203,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="Settings file (default: config.yaml)")
     args = p.parse_args(argv)
     try:
-        table, report = load_noaa(args.file, load_area(args.config))
+        table, report = load_noaa(args.file, load_settings(args.config).area)
     except (LoadError, SettingsError) as e:
         p.exit(1, f"Error: {e}\n")
     print(format_report(table, report))

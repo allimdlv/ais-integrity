@@ -12,21 +12,20 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from ais_integrity.clean import clean_reports
 from ais_integrity.loaders import LoadError
-from ais_integrity.loaders.noaa import load_noaa
-from ais_integrity.rules.impossible_speed import RuleReport, find_impossible_speeds
-from ais_integrity.settings import SettingsError, load_area, load_longest_gap, load_speed_limit
+from ais_integrity.pipeline import analyze_day
+from ais_integrity.rules.impossible_speed import RuleReport
+from ais_integrity.settings import Settings, SettingsError, load_settings
 
 
-def format_check(file: str, report: RuleReport, speed_limit: float, longest_gap: float) -> str:
+def format_check(file: str, report: RuleReport, settings: Settings) -> str:
     return "\n".join([
         f"File:                       {file}",
         f"Pairs of reports:           {report.pairs:,}",
-        f"  Not judged, over {longest_gap:g} min:  {report.over_longest_gap:,}",
+        f"  Not judged, over {settings.longest_gap_minutes:g} min:  {report.over_longest_gap:,}",
         f"  Judged:                   {report.judged:,}",
         f"    At the same second:     {report.same_second:,}",
-        f"Flags above {speed_limit:g} knots:       {report.flags:,}",
+        f"Flags above {settings.speed_limit_knots:g} knots:       {report.flags:,}",
         f"  Grouped into events:      {report.events:,}",
         f"  Ships with a flag:        {report.ships_flagged:,}",
         "",
@@ -41,14 +40,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="Settings file (default: config.yaml)")
     args = p.parse_args(argv)
     try:
-        area, longest_gap = load_area(args.config), load_longest_gap(args.config)
-        speed_limit = load_speed_limit(args.config)
-        table, _ = load_noaa(args.file, area)
+        settings = load_settings(args.config)
+        day = analyze_day(args.file, settings)
     except (LoadError, SettingsError) as e:
         p.exit(1, f"Error: {e}\n")
-    cleaned, _ = clean_reports(table, speed_limit)
-    _, report = find_impossible_speeds(cleaned, speed_limit, longest_gap)
-    print(format_check(args.file.name, report, speed_limit, longest_gap))
+    print(format_check(day.loading.source_file, day.rule, settings))
     return 0
 
 

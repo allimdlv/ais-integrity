@@ -77,10 +77,11 @@ src/ais_integrity/
   clean/       bad-data checks and counts
   inject/      planted fakes and answer key    (planned)
   rules/       rule 1, impossible speed
+  pipeline.py  load, clean, check: every command and screen goes through it
   check.py     runs the rule on one file (ais-check)
   score/       results and scorecard           (planned)
   export/      JSON Lines, CSV, GeoJSON        (planned)
-  app/         track map (scorecard planned)
+  app/         main.py starts the screens: position anomalies, ship tracks (scorecard planned)
 config.yaml    limits and settings (test area, longest gap, speed limit)
 tests/
 data/          never committed to GitHub
