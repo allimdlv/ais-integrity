@@ -16,12 +16,14 @@ positions as well, or use made-up data.
 from __future__ import annotations
 
 import csv
-import os
+import io
 import re
 import secrets
 from pathlib import Path
 
 import pandas as pd
+
+from ais_integrity.files import write_private
 
 DEFAULT_REFS_PATH = Path("data/private/ship_refs.csv")
 HEADER = ["ship_id", "vessel_ref"]
@@ -49,15 +51,9 @@ def _read_refs(path: Path) -> dict[str, str]:
 
 
 def _write_refs(path: Path, refs: dict[str, str]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Write a new file, then swap it in, so a crash can't leave half a list behind.
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.unlink(missing_ok=True)
-    # 0o600: only this user account can read it.
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with open(descriptor, "w", encoding="utf-8", newline="") as f:
-        csv.writer(f).writerows([HEADER, *sorted(refs.items(), key=lambda item: item[1])])
-    os.replace(temporary, path)
+    text = io.StringIO(newline="")
+    csv.writer(text).writerows([HEADER, *sorted(refs.items(), key=lambda item: item[1])])
+    write_private(path, text.getvalue())
 
 
 def mask_ships(table: pd.DataFrame, refs_path: Path = DEFAULT_REFS_PATH) -> pd.DataFrame:
