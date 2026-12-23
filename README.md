@@ -88,11 +88,11 @@ Fakes only ever go into the copy. The rule never sees the answer key.
 **The rule.** For two consecutive reports from one ship, calculate the speed needed to
 travel between them, and flag it if it is above the limit.
 
-| Setting | Starting value |
+| Setting | Value |
 | --- | --- |
-| Speed limit | 50 knots, adjusted on the second test day only, then locked |
+| Speed limit | 50 knots at the start. Now 45, chosen on the second test day. Not locked yet |
 | Longest time gap checked | 10 minutes. Longer gaps are counted, not judged |
-| Zero time gap | Treated as 1 second, because times are whole seconds. At 50 knots that allows about 26 metres |
+| Zero time gap | Treated as 1 second, because times are whole seconds. At 45 knots that allows about 23 metres |
 | Distance | WGS 84 geodesic, in nautical miles |
 
 One wrong position usually gives two flags: the jump away and the jump back. Flags in a row are
@@ -130,16 +130,16 @@ results.
 | Removed for having no ship ID or time | 0 |
 | **Kept after cleaning** | **161,123** |
 | Kept but odd: same ship and time, different place | 4 |
-| Kept but odd: reported speed above 50 knots | 11 |
+| Kept but odd: reported speed above 45 knots | 18 |
 
-The speed rule on the same file, at the starting limit of 50 knots:
+The speed rule on the same file, at the limit of 45 knots:
 
 | Count | Number |
 | --- | --- |
 | Pairs of neighbouring reports | 160,674 |
 | Not judged: more than 10 minutes apart | 1,977 |
 | Judged | 158,697 |
-| **Flags** | **41, in 37 events, from 15 ships** |
+| **Flags** | **64, in 56 events, from 21 ships** |
 
 I keep the odd reports on purpose. They may be the anomalies this tool looks for, and quietly
 deleting them would make my results look better than they are.
@@ -149,35 +149,52 @@ deleting them would make my results look better than they are.
 **These are practice results.** I wrote the code on 11 June and use 13 August to choose the limit, so
 neither day counts as the test.
 
-**Planted jumps caught, at 50 knots, on 11 June** (100 planted for each number)
+**Why 45 knots.** I started at 50 and compared limits on 13 August only. Each share is an average over
+six sets of random fakes.
+
+| Limit | 1-mile jumps caught, moving ships | Flags on untouched data |
+| --- | --- | --- |
+| 40 knots | 93% | 1,198 |
+| **45** | **86%** | **1,142** |
+| 50 | 75% | 1,120 |
+| 55 | 56% | 1,097 |
+| 60 | 33% | 1,078 |
+
+Going from 50 to 45 caught 11 points more, for 22 more flags. At 40, the rule gets close to speeds
+that ships really report.
+
+The cost was higher on 11 June, a day without August's data fault: 64 flags at 45 knots, against 41
+at 50. Most of the extra flags could be fast ships or small time errors.
+
+**Planted jumps caught, at 45 knots, on 11 June** (100 planted for each number)
 
 | Jump | Moving ships | Still ships |
 | --- | --- | --- |
-| 0.25 nautical miles | 0% | 0% |
-| 0.5 | 7% | 2% |
-| 1 | 70% | 28% |
+| 0.25 nautical miles | 2% | 0% |
+| 0.5 | 11% | 2% |
+| 1 | 76% | 30% |
 | 2 | 98% | 26% |
-| 5 | 100% | 99% |
+| 5 | 100% | 100% |
 | 10 | 100% | 100% |
 | 20 | 100% | 98% |
 
-Of 1,400 planted jumps, 572 were missed: 565 needed less speed than the limit, and 7 had no other
-report close enough in time. The rule is weak on small jumps, and weaker for ships lying still,
+Of 1,400 planted jumps, 557 were missed: 550 needed less speed than the limit, and 7 had no other
+report close enough in time. One more was left out, because the rule had already flagged that report. The rule is weak on small jumps, and weaker for ships lying still,
 because they report less often.
 
-Still ships show 26% at 2 nautical miles but 28% at 1. That dip is chance: with 100 jumps per size, a
+Still ships show 26% at 2 nautical miles but 30% at 1. That dip is chance: with 100 jumps per size, a
 result can easily shift by 5 points or more. Across 20 other random seeds on the same file, 2 miles
-scored higher overall, 32% against 28%. The gain is small because most still ships report every 3
-minutes, and at 50 knots a ship covers 2.5 miles in that time.
+scored higher overall, 33% against 30%. The gain is small because most still ships report every 3
+minutes, and at 45 knots a ship covers 2.25 miles in that time.
 
-**Flags on untouched data, at 50 knots**
+**Flags on untouched data, at 45 knots**
 
 | Day | Flags | Events | Ships with a flag | Flags per ship per day |
 | --- | --- | --- | --- | --- |
-| 11 June | 41 | 37 | 15 of 449 | 0.09 |
-| 13 August | 1,120 | 552 | 63 of 448 | 2.50 |
+| 11 June | 64 | 56 | 21 of 449 | 0.14 |
+| 13 August | 1,142 | 565 | 64 of 448 | 2.55 |
 
-These are possible false alarms, not confirmed ones. August has 27 times as many, and the likely
+These are possible false alarms, not confirmed ones. August has 18 times as many, and the likely
 reason is a fault in the data: many odd reports sit where the same ship was exactly 20,000 seconds
 (about five and a half hours) earlier. I could check this for 64 of the reports that jump away and
 back, and 59 matched, against about 15% for random delays. For the rest it is unproven.
@@ -309,8 +326,8 @@ October, so the results won't show how the rule does on weekends or in winter.
 
 - **Planted fakes:** jumps of 0.25, 0.5, 1, 2, 5, 10 and 20 nautical miles in a copy of the data,
   with an answer key and a fixed random seed. The same seed gives the same fakes.
-- **A test that can fail:** at the typical 70-second gap for moving ships, 50 knots is only about 1
-  nautical mile. Most smaller jumps should be missed, and they are.
+- **A test that can fail:** at the typical 70-second gap for moving ships, 45 knots is only about 0.9
+  nautical miles. Most smaller jumps should be missed, and they are.
 - **No free credit:** a jump planted on a report that was already flagged is left out of the score.
 - **What gets reported:** the share caught at each jump size, flags per ship per day, a hand check of
   50 flags (or all, if fewer), bad data removed, and what was missed and why.
@@ -333,7 +350,7 @@ I haven't tested a larger area, or many days at once.
 - At one false alarm per 100 ships per day, those ships would still give an analyst 100 alerts a day
   to check.
 
-The 13 August file fits that warning: one day of faulty data gave 1,120 flags.
+The 13 August file fits that warning: one day of faulty data gave 1,142 flags.
 
 **Built to grow:** each data source has its own loader, and every loader produces the same common
 record. A new source needs a new loader, not new rules.

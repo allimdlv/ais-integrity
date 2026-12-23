@@ -12,8 +12,9 @@ area:
 # between them, and the speed rule counts the gap without judging it.
 longest_gap_minutes: 10
 
-# Speed limit in knots. Starting value: adjusted on the second day only, then locked.
-speed_limit_knots: 50
+# Speed limit in knots. It started at 50. Alli chose 45 on 2026-12-23, from the results on the
+# second day. It must not change once it is locked.
+speed_limit_knots: 45
 
 # Change this to true only when Alli has confirmed the speed limit. Until then the program refuses
 # to open the final test day.

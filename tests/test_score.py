@@ -156,7 +156,7 @@ def test_the_final_test_counts_once(day_file, config, tmp_path, capsys):
     assert run(final, config(limit_locked=True), tmp_path) == 0
     assert run(final, config(limit_locked=True), tmp_path) == 0  # repeating it is fine
     capsys.readouterr()
-    again = refused(capsys, final, config(limit_locked=True, speed_limit_knots=45), tmp_path)
+    again = refused(capsys, final, config(limit_locked=True, speed_limit_knots=30), tmp_path)
     assert "already run" in again
     limits = refused(capsys, final, config(limit_locked=True), tmp_path, "--limits", "40")
     assert "can't be compared" in limits
