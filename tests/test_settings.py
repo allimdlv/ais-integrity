@@ -29,7 +29,7 @@ def changed_area(tmp_path, **changes):
 def test_the_real_settings_file_holds_the_agreed_values():
     settings = load_settings(CONFIG)
     assert settings.area == Area(37.4, 38.2, -122.6, -121.9)
-    assert (settings.longest_gap_minutes, settings.speed_limit_knots) == (10, 50)
+    assert (settings.longest_gap_minutes, settings.speed_limit_knots) == (10, 45)
     assert settings.planting.jump_sizes_nm == (0.25, 0.5, 1, 2, 5, 10, 20)
     days = settings.test_days
     assert [days.role_of(date(2025, month, day)) for month, day in

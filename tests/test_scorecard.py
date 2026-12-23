@@ -93,7 +93,7 @@ def test_the_final_result_shows_only_if_it_is_the_one_that_was_saved(open_page, 
     app = open_page(final, config(limit_locked=True))
     assert "Final test" in app.info[0].value
 
-    app = open_page(final, config(limit_locked=True, speed_limit_knots=45))
+    app = open_page(final, config(limit_locked=True, speed_limit_knots=30))
     assert "already run" in app.warning[0].value and not app.metric
 
 

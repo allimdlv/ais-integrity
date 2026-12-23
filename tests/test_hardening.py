@@ -93,7 +93,7 @@ def test_random_damage_never_crashes_the_program(tmp_path, seed):
     "!!python/object/apply:os.system ['true']",
     "x: 2025-99-99",                    # looks like a date, but isn't one
     "\x00",
-    CONFIG.read_text().replace("speed_limit_knots: 50", "speed_limit_knots: 1" + "0" * 400),
+    CONFIG.read_text().replace("speed_limit_knots: 45", "speed_limit_knots: 1" + "0" * 400),
 ], ids=["deep", "large", "code", "date", "zero byte", "huge number"])
 def test_hostile_settings_are_refused(tmp_path, text):
     path = tmp_path / "config.yaml"

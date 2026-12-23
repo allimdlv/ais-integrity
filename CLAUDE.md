@@ -25,9 +25,9 @@ needed to travel between them. Flag it when that speed is above the limit.
 
 | Setting | Starting value | Note |
 | --- | --- | --- |
-| Speed limit | 50 knots | Adjusted on the second day only, then locked |
+| Speed limit | 50 knots, **now 45** | Alli chose 45 on 2026-12-23, from the second day. Not locked yet |
 | Longest time gap checked | 10 minutes | Longer gaps are counted, not judged |
-| Zero time gap | Treated as 1 second | Times are whole seconds, so the real gap could be almost 1 second. At 50 knots this allows about 26 metres. Pairs further apart are flagged |
+| Zero time gap | Treated as 1 second | Times are whole seconds, so the real gap could be almost 1 second. At 45 knots this allows about 23 metres. Pairs further apart are flagged |
 | Negative time gap | Cannot happen | Reports are sorted by time first |
 | Distance | WGS 84 geodesic | In nautical miles |
 

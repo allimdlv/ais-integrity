@@ -169,6 +169,6 @@ def test_events_are_numbered_by_time_not_by_ship_id():
 def test_command_prints_counts_but_no_ship_ids(tmp_path, capsys):
     assert main([str(day_with_one_moved_point(tmp_path)), "--config", str(CONFIG)]) == 0
     out = capsys.readouterr().out
-    assert "Flags above 50 knots:       2" in out
+    assert "Flags above 45 knots:       2" in out
     assert "Grouped into events:      1" in out
     assert "999000001" not in out
