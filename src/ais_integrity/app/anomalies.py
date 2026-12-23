@@ -36,7 +36,9 @@ def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
     bars = base.mark_bar(size=18, cornerRadiusEnd=4).encode(
         x=alt.X("knots:Q", title=None, axis=None, scale=alt.Scale(domain=[0, longest])),
         color=alt.Color("color:N", scale=None), tooltip=["what:N", "label:N"])
-    labels = base.transform_calculate(at="isValid(datum.knots) ? datum.knots : 0").mark_text(
+    # Labels start to the right of both the bar and the limit line, so neither runs through them.
+    rows["at"] = rows["knots"].fillna(0).clip(lower=speed_limit)
+    labels = base.mark_text(
         align="left", dx=6, fontSize=14, color="#17232E").encode(x="at:Q", text="label:N")
     limit = alt.Chart(pd.DataFrame({"knots": [speed_limit]})).mark_rule(
         color="#17232E", strokeWidth=2).encode(x="knots:Q")
@@ -105,12 +107,12 @@ def page(day: ScreenDay) -> None:
             view = maps.view_of([*event["latitude_start"], *event["latitude_end"]],
                                 [*event["longitude_start"], *event["longitude_end"]])
         layers = [*maps.ship_layers(day.pieces, near), maps.place_layer(),
-                  *maps.flag_layers(day.flags, chosen)]
+                  *maps.flag_layers(event if zoom else day.flags, chosen)]
         st.pydeck_chart(maps.make_deck(layers, view, street_map), height=maps.MAP_HEIGHT)
         st.caption("Rings joined by an orange line are a flagged pair. Filled rings are the event "
-                   "you chose. The thick navy line is where that ship was from "
-                   f"{MINUTES_AROUND} minutes before to {MINUTES_AROUND} minutes "
-                   "after. Thin blue lines are all tracks of the day.")
+                   "you chose. Turn the zoom off to see the others. The thick navy line is "
+                   f"that ship, {MINUTES_AROUND} minutes either way. Thin blue lines are all "
+                   "tracks of the day.")
     with right.container(border=True):
         st.subheader(f"Why event {chosen} was flagged")
         st.write(largest.why.split(" Possible causes:")[0])
@@ -125,9 +127,10 @@ def page(day: ScreenDay) -> None:
                     + "\n".join(f"- {cause[0].upper()}{cause[1:]}" for cause in POSSIBLE_CAUSES))
         st.caption("The rule can't tell these apart, or say which of the two reports is wrong.")
 
-    st.subheader(f"Evidence for event {chosen}, {largest.vessel_ref}")
-    st.dataframe(_evidence_table(event), hide_index=True)
-    st.caption(f"Rule: {RULE_ID}, version {RULE_VERSION}. File rows point to the two reports in "
-               f"{day.source_file}.")
+    with st.container(border=True):
+        st.subheader(f"Evidence for event {chosen}, {largest.vessel_ref}")
+        st.dataframe(_evidence_table(event), hide_index=True)
+        st.caption(f"Rule: {RULE_ID}, version {RULE_VERSION}. File rows point to the two reports "
+                   f"in {day.source_file}.")
     _downloads(day)
     cleaning_details(day)

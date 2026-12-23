@@ -62,8 +62,9 @@ def page(source: Source, day: ScreenDay) -> None:
         with st.container(border=True):
             _untouched(source, day, score)
 
-    st.subheader("Caught and missed, in numbers")
-    st.dataframe(size_table(score.by_size), hide_index=True)
+    with st.container(border=True):
+        st.subheader("Caught and missed, in numbers")
+        st.dataframe(size_table(score.by_size), hide_index=True)
     _explore(day, score)
     with st.container(border=True):
         st.subheader("What this score does not show")

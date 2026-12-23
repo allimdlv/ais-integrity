@@ -17,6 +17,7 @@ import streamlit as st
 
 from ais_integrity.app import anomalies, scorecard, ship_tracks
 from ais_integrity.app.data import Source, load_day
+from ais_integrity.app.shared import STYLE
 from ais_integrity.loaders import LoadError
 from ais_integrity.masking import MaskingError
 from ais_integrity.settings import SettingsError, load_settings
@@ -25,6 +26,7 @@ from ais_integrity.settings import SettingsError, load_settings
 def show(path: Path, config: Path = Path("config.yaml"),
          data: Path = Path("data")) -> None:
     st.set_page_config(page_title="AIS Integrity Checker", layout="wide")
+    st.html(STYLE)
     try:
         settings = load_settings(config)
         modified = path.stat().st_mtime if path.exists() else 0.0

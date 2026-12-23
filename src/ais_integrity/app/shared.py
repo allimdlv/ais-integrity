@@ -9,6 +9,14 @@ from ais_integrity.app.data import ScreenDay
 from ais_integrity.clean import CleanReport
 
 
+# The theme in .streamlit/config.toml does almost all of the styling. These two have no theme option:
+# less empty space above the title, and hint text dark enough to read (7.7 to 1 on white).
+STYLE = """<style>
+[data-testid="stMainBlockContainer"] { padding-top: 4.5rem; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: #465561; opacity: 1; }
+</style>"""
+
+
 def day_caption(day: ScreenDay) -> None:
     st.caption(f"{day.source_file} · {day.cleaning.kept:,} reports · {len(day.ships):,} ships · "
                "times in UTC · ship IDs are masked")
@@ -57,5 +65,6 @@ def picker(label: str, names: dict[int, str], key: str) -> int:
     back.button("Previous", key=f"{key}-back", on_click=step, args=(-1,),
                 disabled=chosen == numbers[0], width="stretch")
     forward.button("Next", key=f"{key}-next", on_click=step, args=(1,),
-                   disabled=chosen == numbers[-1], width="stretch")
+                   disabled=chosen == numbers[-1], width="stretch",
+                   type="primary")
     return chosen

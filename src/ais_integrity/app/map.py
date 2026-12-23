@@ -127,9 +127,9 @@ def plant_layers(plant, pairs: pd.DataFrame) -> list[pdk.Layer]:
                 for speed in pairs["speed_kn"]],
     })
     marks = pd.DataFrame([
-        ("\u25a1", [plant.longitude_original, plant.latitude_original], "Original position"),
-        ("\u25c6", [plant.longitude_planted, plant.latitude_planted], "Planted position"),
-    ], columns=["shape", "point", "tip"])
+        ("\u25a1", [plant.longitude_original, plant.latitude_original], "Original position", [0, -26]),
+        ("\u25c6", [plant.longitude_planted, plant.latitude_planted], "Planted position", [0, 26]),
+    ], columns=["shape", "point", "tip", "offset"])
     return [
         pdk.Layer("LineLayer", lines, id="plant-lines", get_source_position="start",
                   get_target_position="end", get_color="color", get_width=3,
@@ -138,7 +138,7 @@ def plant_layers(plant, pairs: pd.DataFrame) -> list[pdk.Layer]:
                   get_color=INK, get_size=30, character_set=pdk.types.String("\u25a1\u25c6"),
                   pickable=True),
         pdk.Layer("TextLayer", marks, id="plant-names", get_text="tip", get_position="point",
-                  get_color=INK, get_size=14, get_pixel_offset=[0, -26], background=True,
+                  get_color=INK, get_size=14, get_pixel_offset="offset", background=True,
                   get_background_color=[*WHITE, 230]),
     ]
 
