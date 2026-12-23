@@ -11,6 +11,7 @@ requires-python = ">=3.12"
 dependencies = [
     "pandas>=2.2",
     "pydeck>=0.9",
+    "pyproj>=3.6",
     "pyyaml>=6",
     "streamlit>=1.50",
     "websockets>=13",
@@ -23,6 +24,7 @@ dev = [
 ]
 
 [project.scripts]
+ais-check = "ais_integrity.check:main"
 ais-load-noaa = "ais_integrity.loaders.noaa:main"
 ais-record = "ais_integrity.recorder:main"
 ais-summary = "ais_integrity.summary:main"
