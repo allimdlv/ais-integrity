@@ -12,6 +12,7 @@ from ais_integrity.app.shared import (cleaning_details, day_caption, picker, str
 from ais_integrity.app.tracks import build_pieces
 from ais_integrity.inject import PlantingError
 from ais_integrity.score import ALREADY_FLAGGED, CAUGHT, NOT_JUDGED, TOO_SLOW, DayScore
+from ais_integrity.rules.impossible_speed import round_speed
 from ais_integrity.score.hand_check import SheetError
 from ais_integrity.score.results import ResultError
 
@@ -69,7 +70,7 @@ def page(source: Source, day: ScreenDay) -> None:
     with st.container(border=True):
         st.subheader("What this score does not show")
         st.markdown(
-            "- **Why** a report was wrong. The rule only sees that two reports don't fit together.\n"
+            "- **Why** a report was wrong. The rule only sees that two reports don't fit.\n"
             "- How the rule does on slow drifts, false identities, or jumps out of the area. The "
             "loader drops reports outside the area before the rule can see them.\n"
             "- Weekends, winter, or other places. The test days are three Wednesdays in one bay.")
@@ -101,7 +102,7 @@ def size_chart(by_size: pd.DataFrame) -> alt.LayerChart:
 
 
 def size_table(by_size: pd.DataFrame) -> pd.DataFrame:
-    """Caught and missed side by side. A left-out column appears only when something was left out."""
+    """Caught and missed side by side. "Left out" appears only when it is needed."""
     columns = {CAUGHT: "caught", "missed": "missed"}
     if by_size[ALREADY_FLAGGED].any():
         columns[ALREADY_FLAGGED] = "left out"
@@ -122,7 +123,7 @@ def _missed(score: DayScore, settings) -> None:
         f"- **{totals.get(NOT_JUDGED, 0):,}** had no report within "
         f"{settings.longest_gap_minutes:g} minutes, so they were not judged.")
     if left_out := totals.get(ALREADY_FLAGGED, 0):
-        st.caption(f"{left_out:,} more were left out: the rule had already flagged those reports "
+        st.caption(f"Left out of the score: {left_out:,}. The rule had already flagged the report "
                    "before the jump was planted.")
 
 
@@ -181,14 +182,13 @@ def _explore(day: ScreenDay, score: DayScore) -> None:
     with right.container(border=True):
         caught = plant.outcome == CAUGHT
         st.subheader("Caught" if caught else "Missed")
-        needed = plant.needed_speed_kn
-        limit = day.settings.speed_limit_knots
+        needed, limit = plant.needed_speed_kn, day.settings.speed_limit_knots
         if pd.isna(needed):
             st.write(f"No report within {day.settings.longest_gap_minutes:g} minutes, so the rule "
                      "could not judge it.")
         else:
-            st.write(f"The planted position needs **{needed:.0f} knots**. The limit is {limit:g}, "
-                     f"so the rule {'flags' if caught else 'does not flag'} it.")
+            st.write(f"The planted position needs **{round_speed(needed, limit):g} knots**. "
+                     f"The limit is {limit:g}, so the rule {'flags' if caught else 'does not flag'} it.")
         st.markdown(f"**From the answer key**\n- Moved {plant.jump_nm:g} nautical miles\n"
                     f"- The ship was {'moving' if plant.group == 'moving' else 'lying still'}\n"
                     f"- {plant.time_utc:%H:%M:%S} UTC, file row {plant.source_row}")
@@ -197,6 +197,8 @@ def _explore(day: ScreenDay, score: DayScore) -> None:
                 "Pair": ["Jump away" if end == plant.source_row else "Jump back"
                          for end in pairs["source_row_end"]],
                 "Gap (s)": pairs["gap_s"].astype(int),
-                "Speed needed (kn)": pairs["speed_kn"].round(0),
+                "Speed needed (kn)": [
+                    f"{round_speed(speed, limit):g}" if pd.notna(speed) else "Not judged"
+                    for speed in pairs["speed_kn"]],
                 "Flagged": ["Yes" if flagged else "No" for flagged in pairs["flagged"]],
             }), hide_index=True)

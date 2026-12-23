@@ -7,6 +7,7 @@ import math
 import pandas as pd
 import pydeck as pdk
 
+from ais_integrity.rules.impossible_speed import round_speed
 from ais_integrity.settings import Area
 
 # Orange means "flagged" and nothing else, so an ordinary ship never looks suspicious.
@@ -89,7 +90,8 @@ def flag_layers(flags: pd.DataFrame, chosen_event: int) -> list[pdk.Layer]:
         lines = pd.DataFrame({
             "start": part[["longitude_start", "latitude_start"]].to_numpy().tolist(),
             "end": part[["longitude_end", "latitude_end"]].to_numpy().tolist(),
-            "tip": [f"Event {f.event}, {f.vessel_ref}\nNeeds {f.speed_kn:.0f} knots"
+            "tip": [f"Event {f.event}, {f.vessel_ref}\n"
+                    f"Needs {round_speed(f.speed_kn, f.speed_limit_kn):g} knots"
                     for f in part.itertuples()],
         })
         ends = pd.DataFrame({"point": [*lines["start"], *lines["end"]],
@@ -105,7 +107,8 @@ def flag_layers(flags: pd.DataFrame, chosen_event: int) -> list[pdk.Layer]:
                       pickable=True),
         ]
         if is_chosen and len(part):
-            label = pd.DataFrame({"text": [f"Event {chosen_event}"], "point": lines["end"].iloc[:1]})
+            label = pd.DataFrame({"text": [f"Event {chosen_event}"], "point": [
+                max(ends["point"], key=lambda point: point[1])]})  # above the northernmost ring
             layers.append(pdk.Layer("TextLayer", label, id="event-label", get_text="text",
                                     get_position="point", get_color=FLAG_ORANGE, get_size=16,
                                     get_pixel_offset=[0, -24], background=True,
@@ -123,12 +126,14 @@ def plant_layers(plant, pairs: pd.DataFrame) -> list[pdk.Layer]:
         "start": pairs[["longitude_start", "latitude_start"]].to_numpy().tolist(),
         "end": pairs[["longitude_end", "latitude_end"]].to_numpy().tolist(),
         "color": [FLAG_ORANGE if flagged else INK for flagged in pairs["flagged"]],
-        "tip": [f"Needs {speed:.0f} knots" if pd.notna(speed) else "Not judged: too far apart in time"
+        "tip": [f"Needs {speed:.1f} knots" if pd.notna(speed) else "Not judged: too long a gap"
                 for speed in pairs["speed_kn"]],
     })
     marks = pd.DataFrame([
-        ("\u25a1", [plant.longitude_original, plant.latitude_original], "Original position", [0, -26]),
-        ("\u25c6", [plant.longitude_planted, plant.latitude_planted], "Planted position", [0, 26]),
+        ("\u25a1", [plant.longitude_original, plant.latitude_original], "Original position",
+         [0, -26]),
+        ("\u25c6", [plant.longitude_planted, plant.latitude_planted], "Planted position",
+         [0, 26]),
     ], columns=["shape", "point", "tip", "offset"])
     return [
         pdk.Layer("LineLayer", lines, id="plant-lines", get_source_position="start",

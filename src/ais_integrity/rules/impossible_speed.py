@@ -59,10 +59,9 @@ def measure_pairs(cleaned: pd.DataFrame, longest_gap_minutes: float) -> pd.DataF
     judged = gap_s <= longest_gap_minutes * 60
     # inv() gives two directions and the distance in metres. Only the distance is needed.
     distance_nm = pd.Series(float("nan"), index=b.index)
-    distance_nm[judged] = _EARTH.inv(
-        a.loc[judged, "longitude"].to_numpy("float64"), a.loc[judged, "latitude"].to_numpy("float64"),
-        b.loc[judged, "longitude"].to_numpy("float64"), b.loc[judged, "latitude"].to_numpy("float64"),
-    )[2] / METRES_PER_NAUTICAL_MILE
+    distance_nm[judged] = _EARTH.inv(*(
+        side.loc[judged, column].to_numpy("float64")
+        for side in (a, b) for column in ("longitude", "latitude")))[2] / METRES_PER_NAUTICAL_MILE
 
     return pd.DataFrame({
         "ship_id": b["ship_id"],
@@ -119,14 +118,27 @@ def _number_events_by_time(flags: pd.DataFrame) -> pd.DataFrame:
     return flags.sort_values(["event", "time_start", "source_row_start"], ignore_index=True)
 
 
+def round_speed(speed_kn: float, limit_kn: float) -> float:
+    """Round to whole knots, unless that would make the speed look equal to the limit.
+
+    A flag at 50.4 knots shown as "50 knots, the limit is 50" would look like a mistake.
+    """
+    for decimals in range(4):
+        rounded = round(speed_kn, decimals)
+        if rounded != limit_kn:
+            break
+    return rounded
+
+
 def explain(flag) -> str:
     """Say in plain language why one row of the flags table was flagged."""
+    needed = f"{round_speed(flag.speed_kn, flag.speed_limit_kn):g}"
     limit = f"The limit is {flag.speed_limit_kn:g} knots."
     if flag.gap_s == 0:
         evidence = (f"Two reports at the same second are {flag.distance_nm:.2f} nautical miles "
                     f"apart. Even with a full second between them, that needs "
-                    f"{flag.speed_kn:.0f} knots.")
+                    f"{needed} knots.")
     else:
         evidence = (f"Moving {flag.distance_nm:.2f} nautical miles in {flag.gap_s:.0f} seconds "
-                    f"needs {flag.speed_kn:.0f} knots.")
+                    f"needs {needed} knots.")
     return f"{evidence} {limit} Possible causes: {'; '.join(POSSIBLE_CAUSES)}."

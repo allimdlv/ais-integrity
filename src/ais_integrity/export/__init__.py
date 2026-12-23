@@ -37,10 +37,12 @@ def confidence(flag, settings: Settings) -> tuple[str, str]:
     if reported and max(reported) > 0:
         time_needed_s = flag.distance_nm / max(reported) * 3600
         if time_needed_s - flag.gap_s <= rules.small_time_fault_s:
+            # No ship is fast enough to be in two places in the same second.
+            explanation = ("a small error in the time" if flag.gap_s == 0
+                           else "a fast ship or a small error in the time")
             return "low", (f"At the {max(reported):.0f} knots it reported, the ship needs "
                            f"{time_needed_s:.0f} seconds for this distance. The reports are "
-                           f"{flag.gap_s:.0f} seconds apart, so a fast ship or a small error in "
-                           "the time could explain it.")
+                           f"{flag.gap_s:.0f} seconds apart, so {explanation} could explain it.")
     if flag.speed_kn >= rules.high_from_times_limit * limit:
         return "high", (f"The speed needed is at least {rules.high_from_times_limit:g} times the "
                         "limit, and the reported speed does not explain it.")

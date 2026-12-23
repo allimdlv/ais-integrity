@@ -171,8 +171,9 @@ def load_settings(path: Path) -> Settings:
             raise
         raise SettingsError(f"{path} is not valid YAML") from e
 
-    data = _section(raw, str(path), {"area", "longest_gap_minutes", "speed_limit_knots", "limit_locked",
-                                     "test_days", "planting", "confidence"})
+    data = _section(raw, str(path), {
+        "area", "longest_gap_minutes", "speed_limit_knots", "limit_locked", "test_days",
+        "planting", "confidence"})
     if not isinstance(data["limit_locked"], bool):
         raise SettingsError("limit_locked must be true or false")
     return Settings(

@@ -88,7 +88,8 @@ def test_counts_add_up_and_a_higher_limit_never_catches_more(day_file, config):
     day = analyze_day(day_file, settings)
     scores = score_day(day, settings, [10, 50, 500])
     for score in scores:
-        assert score.by_size[[CAUGHT, TOO_SLOW, NOT_JUDGED, ALREADY_FLAGGED]].sum(axis=1).eq(5).all()
+        outcomes_counted = score.by_size[[CAUGHT, TOO_SLOW, NOT_JUDGED, ALREADY_FLAGGED]]
+        assert (outcomes_counted.sum(axis=1) == 5).all()
         assert (score.ships, len(score.planted)) == (2, 7 * 2 * 5)
     caught = [score.by_size[CAUGHT].sum() for score in scores]
     assert caught[0] > caught[1] > caught[2]
