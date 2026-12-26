@@ -5,13 +5,21 @@ from streamlit.testing.v1 import AppTest
 
 from helpers import CONFIG, day_with_one_moved_point, noaa_row, write_day
 
+from ais_integrity.simulate import SCENARIOS
+
 
 @pytest.fixture
 def run_app(tmp_path):
-    def run(path, config=CONFIG):
-        script = ("from pathlib import Path\nfrom ais_integrity.app.main import show\n"
-                  f"show(Path({str(path)!r}), Path({str(config)!r}), "
-                  f"Path({str(tmp_path / 'data')!r}))")
+    def run(path):
+        """Open the position anomalies page for one day."""
+        script = f"""
+from pathlib import Path
+from ais_integrity.app import anomalies
+from ais_integrity.app.main import day_page
+from ais_integrity.settings import load_settings
+day_page(Path({str(path)!r}), load_settings(Path({str(CONFIG)!r})), Path({str(tmp_path / 'data')!r}),
+         lambda source, day: anomalies.page(day))
+"""
         app = AppTest.from_string(script, default_timeout=60).run()
         assert not app.exception
         return app
@@ -76,8 +84,50 @@ def test_a_missing_file_is_explained(run_app, tmp_path):
     assert "cannot read" in run_app(tmp_path / "ais-2025-06-11.csv.zst").error[0].value
 
 
-def test_bad_settings_are_explained(run_app, tmp_path):
+def open_app(path=None, config=CONFIG):
+    app = AppTest.from_string(f"""
+from pathlib import Path
+from ais_integrity.app.main import show
+show({f"Path({str(path)!r})" if path else None}, Path({str(config)!r}))
+""", default_timeout=60).run()
+    assert not app.exception
+    return app
+
+
+def test_bad_settings_are_explained(tmp_path):
     config = tmp_path / "config.yaml"
     config.write_text("speed_limit_knots: fast")
-    app = run_app(day_with_one_moved_point(tmp_path), config=config)
-    assert "is missing" in app.error[0].value
+    assert "is missing" in open_app(config=config).error[0].value
+
+
+def test_the_app_opens_on_home_and_offers_every_simulation():
+    app = open_app()
+    assert app.title[0].value == "Can one rule spot the wrong ship reports?"
+    assert {f"open-{key}" for key in SCENARIOS} <= {button.key for button in app.button}
+    assert "ais-app data/noaa/" in app.code[0].value
+
+
+def test_opening_the_app_does_not_load_the_day(tmp_path):
+    # A missing file is only noticed, and explained, on the pages that need it.
+    app = open_app(tmp_path / "ais-2025-06-11.csv.zst")
+    assert not app.error and not app.code
+
+
+def test_choosing_a_simulation_remembers_it_and_starts_it():
+    app = open_app()
+    app.button(key="open-drift").click().run()
+    assert not app.exception
+    assert app.session_state["simulation"]["scenario"] == "drift"
+
+
+def test_the_rules_page_explains_the_limit_and_its_marks():
+    app = AppTest.from_string(f"""
+from pathlib import Path
+from ais_integrity.app import rules
+from ais_integrity.settings import load_settings
+rules.page(load_settings(Path({str(CONFIG)!r})), lambda key: None)
+""", default_timeout=60).run()
+    assert not app.exception
+    text = " ".join(m.value for m in app.markdown)
+    assert "more than 45 knots" in text and "not locked yet" in text
+    assert "nothing here has tested them" in text

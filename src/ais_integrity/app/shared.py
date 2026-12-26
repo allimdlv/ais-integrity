@@ -11,6 +11,15 @@ from ais_integrity.clean import CleanReport
 
 # The theme in .streamlit/config.toml does almost all of the styling. Two things have no theme
 # option: less empty space above the title, and hint text dark enough to read.
+# The home and rules pages are for reading, so their lines don't run the width of a large screen.
+READING_WIDTH = """<style>
+[data-testid="stMainBlockContainer"] { max-width: 1180px; }
+/* Links to simulations line up with the text beside them. On a phone they stay large enough to tap. */
+@media (min-width: 641px) {
+    [data-testid="stBaseButton-tertiary"] { min-height: 0; padding: 0; }
+}
+</style>"""
+
 STYLE = """<style>
 [data-testid="stMainBlockContainer"] { padding-top: 4.5rem; }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {

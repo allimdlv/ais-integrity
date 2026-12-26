@@ -2,7 +2,8 @@
 The screens, in one local web app.
 
 Usage, from the project folder:
-    ais-app data/noaa/ais-2025-06-11.csv.zst
+    ais-app                                      only the simulation
+    ais-app data/noaa/ais-2025-06-11.csv.zst     the simulation and one real day
 
 Everything stays on this computer unless the street map background is switched on.
 """
@@ -10,25 +11,64 @@ Everything stays on this computer unless the street map background is switched o
 from __future__ import annotations
 
 import sys
-from functools import partial
+from collections.abc import Callable
 from pathlib import Path
 
 import streamlit as st
 
-from ais_integrity.app import anomalies, scorecard, ship_tracks
-from ais_integrity.app.data import Source, load_day
+from ais_integrity.app import anomalies, home, rules, scorecard, ship_tracks, simulation
+from ais_integrity.app.data import ScreenDay, Source, load_day
 from ais_integrity.app.shared import STYLE
 from ais_integrity.loaders import LoadError
 from ais_integrity.masking import MaskingError
-from ais_integrity.settings import SettingsError, load_settings
+from ais_integrity.settings import Settings, SettingsError, load_settings
 
 
-def show(path: Path, config: Path = Path("config.yaml"),
+def show(path: Path | None = None, config: Path = Path("config.yaml"),
          data: Path = Path("data")) -> None:
     st.set_page_config(page_title="AIS Integrity Checker", layout="wide")
     st.html(STYLE)
     try:
         settings = load_settings(config)
+    except (SettingsError, OSError) as e:
+        st.title("The settings can't be read")
+        st.error(str(e))
+        return
+
+    def simulate(scenario: str) -> None:
+        simulation.choose(scenario)
+        st.session_state["play"] = True
+        st.switch_page(simulation_page)
+
+    simulation_page = st.Page(lambda: simulation.page(settings), title="Simulation",
+                              url_path="simulation")
+    pages = {"": [
+        st.Page(lambda: home.page(settings, simulate, path is not None), title="Home",
+                url_path="home", default=True),
+        simulation_page,
+        st.Page(lambda: rules.page(settings, simulate), title="Rules", url_path="rules"),
+    ]}
+    if path is not None:
+        # The day is only loaded when one of these is opened, because it can take half a minute.
+        pages["Real data"] = _day_pages(path, settings, data)
+    st.navigation(pages, position="top").run()
+
+
+def _day_pages(path: Path, settings: Settings, data: Path) -> list:
+    return [
+        st.Page(lambda: day_page(path, settings, data, lambda _, day: anomalies.page(day)),
+                title="Position anomalies", url_path="anomalies"),
+        st.Page(lambda: day_page(path, settings, data, lambda _, day: ship_tracks.page(day)),
+                title="Ship tracks", url_path="tracks"),
+        st.Page(lambda: day_page(path, settings, data, scorecard.page),
+                title="Scorecard", url_path="scorecard"),
+    ]
+
+
+def day_page(path: Path, settings: Settings, data: Path,
+             draw: Callable[[Source, ScreenDay], None]) -> None:
+    """Load the day and draw one page about it, or say why that can't be done."""
+    try:
         modified = path.stat().st_mtime if path.exists() else 0.0
         source = Source(str(path), modified, str(data), settings)
         day = load_day(source)
@@ -40,16 +80,8 @@ def show(path: Path, config: Path = Path("config.yaml"),
         st.title("Nothing to show")
         st.warning(f"{day.source_file} has no usable reports in this area.")
         return
-    st.navigation([
-        st.Page(partial(anomalies.page, day), title="Position anomalies", url_path="anomalies",
-                default=True),
-        st.Page(partial(ship_tracks.page, day), title="Ship tracks", url_path="tracks"),
-        st.Page(partial(scorecard.page, source, day), title="Scorecard", url_path="scorecard"),
-    ], position="top").run()
+    draw(source, day)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        st.error("Give one NOAA file: streamlit run src/ais_integrity/app/main.py -- FILE")
-    else:
-        show(Path(sys.argv[1]))
+    show(Path(sys.argv[1]) if len(sys.argv) > 1 else None)

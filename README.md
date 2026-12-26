@@ -112,6 +112,7 @@ AIS on either page, so I treat this mapping as an analogy.
 | Mask ship IDs with random references | Working |
 | Map one day of tracks | Working |
 | Speed rule: flags, events and a plain-language reason for each | Working |
+| Simulation: made-up ships and faults, tested by the same speed rule while you watch | Working |
 | Position anomaly screen: each event on a map, with its evidence | Working |
 | Planted fakes with an answer key and a fixed seed | Working |
 | Scorecard: caught, missed and why, flags on untouched data | Working |
@@ -262,13 +263,18 @@ ais-export data/noaa/ais-2025-06-11.csv.zst    # three files in data/exports/
 ais-review data/noaa/ais-2025-06-11.csv.zst    # a sheet in data/review/ with up to 50 flags
 ```
 
-**7. Open the screens**
+**7. Open the app**
 
 ```bash
-ais-app data/noaa/ais-2025-06-11.csv.zst
+ais-app                                     # the simulation, no data needed
+ais-app data/noaa/ais-2025-06-11.csv.zst    # the simulation and one real day
 ```
 
-**Position anomalies** shows each event, why it was flagged and what else could explain it. **Ship
+**Simulation** sends made-up ships past the speed rule. Pick what goes wrong, press play, and watch
+each report being tested. At the end it shows what was caught, missed and wrongly flagged. **Rules**
+explains the rule and the marks on the map.
+
+The other screens are under **Real data**. **Position anomalies** shows each event, why it was flagged and what else could explain it. **Ship
 tracks** shows every ship's reports for the day. **Scorecard** shows what was caught and missed, and
 lets you look at each planted jump.
 
@@ -410,6 +416,7 @@ src/ais_integrity/
   check.py           the ais-check command
   inject/            planted fakes and the answer key
   score/             scoring, saved results and the hand-check sheet
+  simulate/          made-up ships and faults for the simulation
   export/            alerts as JSON Lines, CSV and GeoJSON
   app/               the screens
   settings.py        reads and checks config.yaml
@@ -429,6 +436,7 @@ Checked in December 2026. Claims about other projects are their authors' own.
 - [Track Integrity Lab](https://github.com/AustinOkuno/track-integrity-lab)
 - [Windward, GPS jamming](https://windward.ai/solutions/gps-jamming-resilience/)
 - [Lloyd's List Intelligence, satellite-confirmed detection](https://www.lloydslistintelligence.com/resources/press/lloyds-list-intelligence-launched-satellite-confirmed-spoofing)
+- Coast in the simulation: simplified from [NOAA's Medium Resolution Shoreline](https://coast.noaa.gov/htdata/Shoreline/us_medium_shoreline.zip). It is approximate, and no rule uses it
 - MITRE ATT&CK for ICS: [T1692.002](https://attack.mitre.org/techniques/T1692/002/), [T0832](https://attack.mitre.org/techniques/T0832/), [April 2026 update](https://attack.mitre.org/resources/updates/updates-april-2026/)
 
 ## License

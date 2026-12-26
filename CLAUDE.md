@@ -81,7 +81,9 @@ src/ais_integrity/
   check.py     runs the rule on one file (ais-check)
   score/       scoring, saved results (ais-score), hand-check sheet (ais-review)
   export/      JSON Lines, CSV, GeoJSON (ais-export)
-  app/         main.py starts the screens: position anomalies, ship tracks, scorecard
+  simulate/    made-up ships and faults, tested by the real rule
+  app/         main.py starts the screens: home, simulation, rules. Under "Real data": position
+               anomalies, ship tracks, scorecard. player/ only draws what Python worked out
 config.yaml    limits and settings (test area, longest gap, speed limit)
 tests/
 data/          never committed to GitHub
@@ -144,7 +146,7 @@ data/          never committed to GitHub
 - Install with `pip install -e ".[dev]"`, test with `pytest`. `requirements.lock` holds the exact
   tested versions with hashes. Rebuild it when a dependency changes:
   `uv pip compile pyproject.toml --extra dev --generate-hashes -o requirements.lock`
-- Open the screens with `ais-app FILE`. It only serves this computer.
+- Open the app with `ais-app`, or `ais-app FILE` to add one real day. It only serves this computer.
 - Run `conda deactivate` first. Never mix conda and `.venv` packages.
 - **Warning:** the home directory is itself a separate git repository. Never run git commands for
   this project outside `~/ais-integrity`; check `git rev-parse --show-toplevel`.

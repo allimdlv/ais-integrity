@@ -1,0 +1,42 @@
+<div id="app">
+  <section id="setup" aria-label="Simulation">
+    <select id="pick" aria-label="Choose a simulation"></select>
+    <div id="list"></div>
+    <p id="about"></p>
+    <div id="rule">
+      <h2>Impossible speed</h2>
+      <p>Flag a ship that needed more than</p>
+      <div id="limit">
+        <button id="less" aria-label="Lower the limit by 5 knots">−</button>
+        <b id="knots"></b>
+        <button id="more" aria-label="Raise the limit by 5 knots">+</button>
+      </div>
+      <p id="limit-note"></p>
+    </div>
+  </section>
+  <section id="stage" aria-label="Playback">
+    <div id="map">
+      <svg id="chart" role="img" aria-label="Map of made-up ships and their reports"></svg>
+      <div id="top"><span id="clock"></span><span id="working" aria-live="polite"></span></div>
+      <p id="made-up">Made-up ships, real coast</p>
+    </div>
+    <div id="bar">
+      <button id="back" aria-label="Previous report" title="Previous report (left arrow)"><svg viewBox="0 0 20 20"><path d="M4 4h2.500v12H4zM17 4v12L7.500 10z"/></svg></button>
+      <button id="run"></button>
+      <button id="next" aria-label="Next report" title="Next report (right arrow)"><svg viewBox="0 0 20 20"><path d="M13.500 4H16v12h-2.500zM3 4v12l9.500-6z"/></svg></button>
+      <div id="track"><div id="marks" aria-hidden="true"></div><input type="range" id="seek" min="0" value="0" aria-label="Reports tested"></div>
+      <button id="rate" aria-label="Playback speed" title="Playback speed"></button>
+    </div>
+  </section>
+  <section id="results" aria-label="Results">
+    <h2>Speed each ship needed</h2>
+    <div id="speeds"></div>
+    <p class="hint">Bar: speed needed since its last report. Upright mark: speed it reported.</p>
+    <div id="found">
+      <h2 id="found-title"></h2>
+      <div id="totals"></div>
+      <p class="hint" id="empty"></p>
+      <ul id="findings"></ul>
+    </div>
+  </section>
+</div>

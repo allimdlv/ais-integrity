@@ -14,12 +14,13 @@ showErrorDetails = "none"
 
 [theme]
 base = "light"
-primaryColor = "#0B4A7A"
-textColor = "#17232E"
+primaryColor = "#0B5A94"
+textColor = "#15202B"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F6F9"
+secondaryBackgroundColor = "#F6F7F8"
 borderColor = "#7D8B98"
-linkColor = "#0B4A7A"
+linkColor = "#0B5A94"
+blueTextColor = "#0B5A94"
 headingFontSizes = ["2rem", "1.375rem", "1.125rem"]
 headingFontWeights = [700, 600, 600]
 metricValueFontSize = "2rem"
