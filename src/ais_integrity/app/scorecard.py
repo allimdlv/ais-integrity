@@ -8,8 +8,7 @@ import streamlit as st
 
 from ais_integrity.app import map as maps
 from ais_integrity.app.data import MINUTES_AROUND, ScreenDay, Source, load_score, load_verdicts
-from ais_integrity.app.shared import (cleaning_details, day_caption, street_map_toggle,
-                                      table_picker)
+from ais_integrity.app.shared import (cleaning_details, day_caption, picker, street_map_toggle)
 from ais_integrity.app.tracks import build_pieces
 from ais_integrity.inject import PlantingError
 from ais_integrity.score import ALREADY_FLAGGED, CAUGHT, NOT_JUDGED, TOO_SLOW, DayScore
@@ -43,60 +42,39 @@ def page(source: Source, day: ScreenDay) -> None:
     st.info(f"{ROLES[day.role]} Speed limit {settings.speed_limit_knots:g} knots, "
             f"{'locked' if settings.limit_locked else 'not locked yet'}.")
 
-    _headline(score)
-    left, right = st.columns([3, 2], gap="large")
-    with left:
+    totals = score.planted["outcome"].value_counts()
+    missed = int(totals.get(TOO_SLOW, 0) + totals.get(NOT_JUDGED, 0))
+    for column, name, value in zip(st.columns(4), (
+            "Planted jumps caught", "Planted jumps missed", "Flags on untouched data",
+            "Those flags, per ship per day"), (
+            f"{totals.get(CAUGHT, 0):,}", f"{missed:,}", f"{score.flags:,}",
+            f"{score.flags_per_ship:.2f}")):
+        column.metric(name, value, border=True)
+
+    left, right = st.columns([3, 2], gap="medium")
+    with left.container(border=True):
         st.subheader("Caught, by size of the jump")
-        chart, numbers = st.tabs(["Chart", "Numbers"])
-        chart.altair_chart(size_chart(score.by_size), width="stretch")
-        numbers.dataframe(size_table(score.by_size), hide_index=True)
+        st.altair_chart(size_chart(score.by_size), width="stretch")
         st.caption("Small jumps are planted on purpose, although most of them should be missed: "
                    "they need less speed than the limit.")
     with right:
-        _missed(score, settings)
-        _untouched(source, day, score)
+        with st.container(border=True):
+            _missed(score, settings)
+        with st.container(border=True):
+            _untouched(source, day, score)
+
+    with st.container(border=True):
+        st.subheader("Caught and missed, in numbers")
+        st.dataframe(size_table(score.by_size), hide_index=True)
+    _explore(day, score)
+    with st.container(border=True):
         st.subheader("What this score does not show")
         st.markdown(
             "- **Why** a report was wrong. The rule only sees that two reports don't fit.\n"
             "- How the rule does on slow drifts, false identities, or jumps out of the area. The "
             "loader drops reports outside the area before the rule can see them.\n"
             "- Weekends, winter, or other places. The test days are three Wednesdays in one bay.")
-    st.divider()
-    _explore(day, score)
     cleaning_details(day)
-
-
-def _headline(score: DayScore) -> None:
-    """Catches, misses and flags on untouched data, all in the same size."""
-    totals = score.planted["outcome"].value_counts()
-    caught = int(totals.get(CAUGHT, 0))
-    missed = int(totals.get(TOO_SLOW, 0) + totals.get(NOT_JUDGED, 0))
-    planted, untouched = st.columns(2, gap="large")
-    with planted:
-        for column, name, value in zip(st.columns(2), (
-                "Planted jumps caught", "Planted jumps missed"), (caught, missed)):
-            column.metric(name, f"{value:,}")
-        if caught + missed:
-            st.html(share_bar(caught, missed))
-    with untouched:
-        for column, name, value in zip(st.columns(2), (
-                "Flags on untouched data", "Those flags, per ship per day"), (
-                f"{score.flags:,}", f"{score.flags_per_ship:.2f}")):
-            column.metric(name, value)
-        st.caption("Possible false alarms. Only a hand check can tell.")
-
-
-def share_bar(caught: int, missed: int) -> str:
-    """One bar split into caught and missed, with both shares written out."""
-    share = caught / (caught + missed)
-    # Rounded down, so "100% caught" only ever means that nothing was missed.
-    percent = int(share * 100)
-    return ('<div style="display:flex;gap:2px;height:12px">'
-            f'<div style="flex:{caught};background:#0B5A94;border-radius:3px"></div>'
-            f'<div style="flex:{missed};background:#86929D;border-radius:3px"></div></div>'
-            '<div style="display:flex;justify-content:space-between;margin-top:6px;'
-            f'font-size:14px;color:#54616D"><span>{percent}% caught</span>'
-            f'<span>{100 - percent}% missed</span></div>')
 
 
 def size_chart(by_size: pd.DataFrame) -> alt.LayerChart:
@@ -118,7 +96,7 @@ def size_chart(by_size: pd.DataFrame) -> alt.LayerChart:
         color=alt.Color("ships:N", title=None, legend=alt.Legend(orient="top", labelFontSize=14),
                         scale=alt.Scale(domain=list(GROUP_COLORS),
                                         range=list(GROUP_COLORS.values()))))
-    labels = base.mark_text(dy=-8, fontSize=12, color="#15202B").encode(
+    labels = base.mark_text(dy=-8, fontSize=12, color="#17232E").encode(
         text=alt.Text("share:Q", format=".0%"))
     return (bars + labels).properties(height=320).configure_axis(labelFontSize=13, titleFontSize=13)
 
@@ -179,24 +157,13 @@ def _explore(day: ScreenDay, score: DayScore) -> None:
     if planted.empty:
         st.write("There are none.")
         return
-    left, middle, right = st.columns([9, 14, 10], gap="medium")
-    with left:
-        row = table_picker(pd.DataFrame({
-            "Moved": planted["jump_nm"], "Ship": planted["vessel_ref"],
-            "Group": planted["group"].map(GROUPS).str.removesuffix(" ships"),
-            "Needed": [round_speed(speed, day.settings.speed_limit_knots)
-                       if pd.notna(speed) else None for speed in planted["needed_speed_kn"]],
-        }), "plant", 440, {
-            "Moved": st.column_config.NumberColumn("Moved (nm)", format="%g"),
-            "Needed": st.column_config.NumberColumn("Knots", format="%g", help=(
-                "The speed needed to reach the planted position. Empty: not judged.")),
-        })
-        st.caption(f"{len(planted):,} jumps. Choose a row to see it on the map.")
-    plant = planted.iloc[row]
+    names = {row.Index: f"{row.plant_id} · {row.jump_nm:g} nm · {GROUPS[row.group].lower()} · "
+                        f"{row.vessel_ref}" for row in planted.itertuples()}
+    plant = planted.loc[picker("Planted jump", names, key="plant")]
     pairs = day.pairs_after_planting(plant)
 
-    with middle:
-        map_place = st.container()  # the switch sits below the map but decides what it shows
+    left, right = st.columns([3, 2], gap="medium")
+    with left.container(border=True):
         street_map = street_map_toggle()
         track = build_pieces(day.track_near(plant.vessel_ref, plant.time_utc, plant.time_utc),
                              day.settings.longest_gap_minutes)
@@ -207,12 +174,12 @@ def _explore(day: ScreenDay, score: DayScore) -> None:
              *pairs["longitude_end"]], space=2)
         layers = [*maps.ship_layers(day.pieces, track), maps.place_layer(),
                   *maps.plant_layers(plant, pairs)]
-        map_place.pydeck_chart(maps.make_deck(layers, view, street_map), height=440)
+        st.pydeck_chart(maps.make_deck(layers, view, street_map), height=440)
         st.caption("Hollow square: where the ship really reported. Filled diamond: where the copy "
                    "puts it. Lines to the reports before and after are orange if the rule flagged "
-                   f"them. The thick blue line is the real track, {MINUTES_AROUND} minutes either "
+                   f"them. The thick navy line is the real track, {MINUTES_AROUND} minutes either "
                    "way.")
-    with right:
+    with right.container(border=True):
         caught = plant.outcome == CAUGHT
         st.subheader("Caught" if caught else "Missed")
         needed, limit = plant.needed_speed_kn, day.settings.speed_limit_knots

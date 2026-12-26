@@ -9,17 +9,12 @@ from ais_integrity.app.data import ScreenDay
 from ais_integrity.clean import CleanReport
 
 
-# The theme in .streamlit/config.toml does almost all of the styling. What has no theme option:
-# less empty space above the title, hint text dark enough to read, and a scale of text sizes
-# where the numbers that sum up a page are the largest.
+# The theme in .streamlit/config.toml does almost all of the styling. Two things have no theme
+# option: less empty space above the title, and hint text dark enough to read.
 STYLE = """<style>
-[data-testid="stMainBlockContainer"] { padding: 4rem 2rem 3rem; }
+[data-testid="stMainBlockContainer"] { padding-top: 4.5rem; }
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
-    color: #54616D; opacity: 1;
-}
-[data-testid="stDeckGlJsonChart"] { border-radius: 8px; overflow: hidden; }
-@media (max-width: 640px) {
-    [data-testid="stMainBlockContainer"] { padding: 4.25rem 1rem 2rem; }
+    color: #465561; opacity: 1;
 }
 </style>"""
 
@@ -57,33 +52,21 @@ def cleaning_details(day: ScreenDay) -> None:
         st.caption("Odd-looking reports are kept, because they may be real anomalies.")
 
 
-ROW_HEIGHT = 35  # pixels
+def picker(label: str, names: dict[int, str], key: str) -> int:
+    """A list to pick from, with Previous and Next beside it. Returns the number picked."""
+    numbers = list(names)
+    if st.session_state.get(key) not in names:
+        st.session_state[key] = numbers[0]
 
+    def step(change: int) -> None:
+        st.session_state[key] = numbers[numbers.index(st.session_state[key]) + change]
 
-def table_picker(rows: pd.DataFrame, key: str, height: int, columns: dict,
-                 required: bool = True) -> int | None:
-    """A table to pick one row from. Returns the row's place in `rows`, however it is sorted.
-
-    If a choice is required, there always is one: the first row to begin with. Otherwise the
-    answer can be None.
-    """
-    def choose(row: int | None) -> None:
-        st.session_state[key] = {"selection": {"rows": [] if row is None else [row],
-                                               "columns": [], "cells": []}}
-
-    def clicked() -> None:
-        # Streamlit only picks a row by its small circle. A click anywhere in the row counts here.
-        if cells := st.session_state[key]["selection"]["cells"]:
-            choose(cells[0][0])
-
-    # The choice can outlast the rows it was made in, for example after switching the filter.
-    chosen = st.session_state.get(key, {}).get("selection", {}).get("rows", [])
-    if (required and not chosen) or (chosen and chosen[0] >= len(rows)):
-        choose(0 if required else None)
-    height = min(height, ROW_HEIGHT * (len(rows) + 1) + 2)  # no empty lines below a short list
-    picked = st.dataframe(
-        rows, key=key, height=height, row_height=ROW_HEIGHT, hide_index=True,
-        column_config=columns, on_select=clicked,
-        selection_mode=["single-row-required" if required else "single-row", "single-cell"])
-    chosen = picked["selection"]["rows"]
-    return chosen[0] if chosen else None
+    choice, back, forward = st.columns([4, 1, 1], vertical_alignment="bottom")
+    choice.selectbox(label, numbers, format_func=names.get, key=key)
+    chosen = st.session_state[key]
+    back.button("Previous", key=f"{key}-back", on_click=step, args=(-1,),
+                disabled=chosen == numbers[0], width="stretch")
+    forward.button("Next", key=f"{key}-next", on_click=step, args=(1,),
+                   disabled=chosen == numbers[-1], width="stretch",
+                   type="primary")
+    return chosen

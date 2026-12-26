@@ -268,9 +268,9 @@ ais-review data/noaa/ais-2025-06-11.csv.zst    # a sheet in data/review/ with up
 ais-app data/noaa/ais-2025-06-11.csv.zst
 ```
 
-**Position anomalies** lists the events, fastest first. Choose one to see it on the map, why it was
-flagged and what else could explain it. **Ship tracks** shows every ship's reports for the day.
-**Scorecard** shows what was caught and missed, and lets you look at each planted jump.
+**Position anomalies** shows each event, why it was flagged and what else could explain it. **Ship
+tracks** shows every ship's reports for the day. **Scorecard** shows what was caught and missed, and
+lets you look at each planted jump.
 
 It opens at `http://localhost:8501`, on your computer only, and works offline. The optional street
 map background needs internet: it asks the map company CARTO for the area you are looking at.
@@ -429,7 +429,6 @@ Checked in December 2026. Claims about other projects are their authors' own.
 - [Track Integrity Lab](https://github.com/AustinOkuno/track-integrity-lab)
 - [Windward, GPS jamming](https://windward.ai/solutions/gps-jamming-resilience/)
 - [Lloyd's List Intelligence, satellite-confirmed detection](https://www.lloydslistintelligence.com/resources/press/lloyds-list-intelligence-launched-satellite-confirmed-spoofing)
-- Coast on the maps: simplified from [NOAA's Medium Resolution Shoreline](https://coast.noaa.gov/htdata/Shoreline/us_medium_shoreline.zip). It is approximate, and no rule uses it
 - MITRE ATT&CK for ICS: [T1692.002](https://attack.mitre.org/techniques/T1692/002/), [T0832](https://attack.mitre.org/techniques/T0832/), [April 2026 update](https://attack.mitre.org/resources/updates/updates-april-2026/)
 
 ## License

@@ -82,7 +82,6 @@ src/ais_integrity/
   score/       scoring, saved results (ais-score), hand-check sheet (ais-review)
   export/      JSON Lines, CSV, GeoJSON (ais-export)
   app/         main.py starts the screens: position anomalies, ship tracks, scorecard
-               coast.json is NOAA's public shoreline, simplified. For drawing only
 config.yaml    limits and settings (test area, longest gap, speed limit)
 tests/
 data/          never committed to GitHub
