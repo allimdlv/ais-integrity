@@ -7,9 +7,12 @@ const HOLD = { flagged: 1.8, "not judged": 1.8, first: 0.14, passes: 0.14 }; // 
 const VIEW = { x: -0.7, y: 0.7, width: 11.4, height: 9.8 }; // nautical miles that must fit
 const PLACES = [["San Francisco", -1.3, -2.6], ["Oakland", 4.2, -1.95], ["Sausalito", -4.1, 2.3],
   ["Angel Island", -0.95, 2.5], ["Richmond", 2.6, 6.3]];
+const MAP_WIDTH = 21600; // nautical miles around the equator: 360 degrees of 60 minutes
 const PLAY = '<svg viewBox="0 0 20 20"><path d="M5.500 3v14L17 10z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 20 20"><path d="M4.500 3.500h4v13h-4zM11.500 3.500h4v13h-4z"/></svg>';
 const AGAIN = '<svg viewBox="0 0 20 20"><path d="M10 4V1L5 5l5 4V6a5 5 0 1 1-5 5H3a7 7 0 1 0 7-7z"/></svg>';
+
+let background = "simple"; // kept while the reader moves between simulations and pages
 
 // Streamlit calls the default function again after every change in Python. One player is kept for
 // each place on the page, so that the chosen playback speed survives.
@@ -49,13 +52,49 @@ function createPlayer(root) {
   const ring = (p, radius, color, fill) =>
     `<circle cx="${p[0]}" cy="${p[1]}" r="${radius}" fill="${fill}" stroke="${color}" stroke-width="2.5"/>`;
 
-  function coast() {
+  function drawCoast() {
     const land = data.land.map(rings => rings.map(points =>
       "M" + points.map(p => `${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join("L") + "Z").join("")).join("");
-    const names = PLACES.map(([name, x, y]) =>
+    $("coast").innerHTML = `<path d="${land}" fill="var(--land)" fill-rule="evenodd"/>`;
+  }
+
+  // Lay the square tiles of a public map under the ships. Every corner goes through the same
+  // latitude and longitude as the ships, so both fit. A tile that fails leaves the coast visible.
+  function drawTiles() {
+    const chosenMap = data.backgrounds.find(b => b.key === background), { url, zoom, less } = chosenMap;
+    const [latitude, longitude] = data.middle, shrink = Math.cos(latitude * Math.PI / 180);
+    map.className = background;
+    $("credit").textContent = "Made-up ships, " + chosenMap.credit;
+    $("backgrounds").innerHTML = data.backgrounds.map(b =>
+      `<button data-key="${b.key}" aria-pressed="${b.key === background}">${b.name}</button>`).join("");
+    $("tiles").replaceChildren();
+    if (!url || !width) return;
+    const count = 2 ** zoom;
+    const column = x => (longitude + x / 60 / shrink + 180) * 60 / MAP_WIDTH * count;
+    const row = y => (1 - Math.asinh(Math.tan((latitude + y / 60) * Math.PI / 180)) / Math.PI) / 2 * count;
+    const left = i => Math.round(X((i / count * 360 - 180 - longitude) * 60 * shrink));
+    const top = j => Math.round(Y((Math.atan(Math.sinh(Math.PI * (1 - 2 * j / count))) * 180 / Math.PI - latitude) * 60));
+    const across = width / unit() / 2, down = height / unit() / 2;
+    const failed = () => {
+      map.className = "simple"; // its colors stay readable without the photo or the chart
+      $("credit").textContent = "Some of this map didn't load. It needs internet.";
+    };
+    for (let i = Math.floor(column(VIEW.x - across)); i <= column(VIEW.x + across); i++) {
+      for (let j = Math.floor(row(VIEW.y + down)); j <= row(VIEW.y - down); j++) {
+        const tile = new Image();
+        tile.alt = ""; tile.draggable = false; tile.referrerPolicy = "no-referrer";
+        tile.style.cssText = `left:${left(i)}px;top:${top(j)}px;width:${left(i + 1) - left(i)}px;height:${top(j + 1) - top(j)}px`;
+        tile.onerror = () => { if (tile.isConnected) { tile.remove(); failed(); } };
+        tile.src = `${url}${zoom - less}/${j}/${i}`;
+        $("tiles").append(tile);
+      }
+    }
+  }
+
+  function namesAndScale() {
+    const names = background === "chart" ? "" : PLACES.map(([name, x, y]) => // a chart has its own
       `<text class="place" x="${X(x)}" y="${Y(y)}" text-anchor="middle">${name}</text>`).join("");
-    return `<path d="${land}" fill="var(--land)" fill-rule="evenodd"/>${names}`
-      + `<path d="M16 ${height - 16}h${unit() * 2}" stroke="var(--ink)" stroke-width="2"/>`
+    return names + `<path d="M16 ${height - 16}h${unit() * 2}" stroke="var(--ink)" stroke-width="2"/>`
       + `<text x="16" y="${height - 23}">2 nautical miles</text>`;
   }
 
@@ -79,7 +118,7 @@ function createPlayer(root) {
     if (finished && !playing) for (const t of data.steps.filter(t => t.really)) {
       const a = place(t.really), b = place(t);
       busy.push(b);
-      key += `<path d="M${a}L${b}" stroke="var(--ink)" stroke-dasharray="2 5"/>`
+      key += `<path d="M${a}L${b}" stroke="var(--key, var(--ink))" stroke-dasharray="2 5"/>`
         + `<rect x="${a[0] - 4}" y="${a[1] - 4}" width="8" height="8" fill="#fff" stroke="var(--ink)" stroke-width="1.5"/>`;
     }
     if (now) {
@@ -88,7 +127,7 @@ function createPlayer(root) {
       key += ring(place(now), flagged ? 7 : 4, color, "#fff");
     }
     placeLabels(busy);
-    $("chart").innerHTML = `${coast()}<g>${lines}${flags}${key}</g><g id="ships"></g>`;
+    $("chart").innerHTML = `${namesAndScale()}<g>${lines}${flags}${key}</g><g id="ships"></g>`;
     drawShips();
     drawPanels(tested, now);
   }
@@ -167,6 +206,7 @@ function createPlayer(root) {
     $("found-title").textContent = revealed ? "How the rule did" : `Flags after ${step} of ${data.steps.length} reports`;
     $("totals").hidden = !revealed;
     $("totals").innerHTML = data.totals.map(([count, name]) => `<div><b>${count}</b><span>${name}</span></div>`).join("");
+    $("earth").hidden = !revealed; // the file holds the answers
     $("empty").hidden = revealed || shown.length > 0;
     $("empty").textContent = step ? "Nothing flagged so far." : "Flagged reports will be listed here.";
     $("findings").innerHTML = shown.map((f, i) =>
@@ -235,6 +275,8 @@ function createPlayer(root) {
     $("limit-note").textContent = data.limit_note;
     $("speeds").innerHTML = data.ships.map(s => `<span>${s.kind}</span><div class="lane" id="lane-${s.ref}"><i></i><u></u><s></s></div>`
       + `<span class="value" id="value-${s.ref}"></span>`).join("") + `<span></span><span class="axis">limit ${data.limit} knots</span><span></span>`;
+    drawCoast();
+    drawTiles();
     draw();
     if (data.play) run();
   }
@@ -245,6 +287,21 @@ function createPlayer(root) {
   $("seek").oninput = e => goTo(+e.target.value);
   $("rate").onclick = () => { rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length]; draw(); };
   $("pick").onchange = e => player.choose(e.target.value, data.limit);
+  $("backgrounds").onclick = e => {
+    const key = e.target.closest("button")?.dataset.key;
+    if (!key || key === background) return;
+    background = key;
+    drawTiles();
+    draw();
+    $("backgrounds").querySelector("[aria-pressed=true]").focus({ preventScroll: true });
+  };
+  $("earth").onclick = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([data.earth.text], { type: "application/vnd.google-earth.kml+xml" }));
+    link.download = data.earth.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  };
   $("less").onclick = () => player.choose(data.scenario, Math.max(data.limits[0], data.limit - 5));
   $("more").onclick = () => player.choose(data.scenario, Math.min(data.limits[1], data.limit + 5));
 
@@ -259,7 +316,7 @@ function createPlayer(root) {
   document.addEventListener("keydown", onKey);
   // A mouse click gives up the focus, so that the space bar means run or pause after it.
   root.addEventListener("click", e => { if (e.detail) e.target.closest?.("button")?.blur(); });
-  const resized = new ResizeObserver(() => { width = map.clientWidth; height = map.clientHeight; draw(); });
+  const resized = new ResizeObserver(() => { width = map.clientWidth; height = map.clientHeight; if (data && width) { drawCoast(); drawTiles(); draw(); } });
   resized.observe(map);
 
   const player = {

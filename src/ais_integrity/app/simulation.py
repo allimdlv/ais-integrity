@@ -12,13 +12,27 @@ import streamlit as st
 from ais_integrity.rules.impossible_speed import round_speed
 from ais_integrity.settings import Settings
 from ais_integrity.simulate import SCENARIOS, Run, Scenario, run_scenario
+from ais_integrity.simulate.earth import to_kml
 from ais_integrity.simulate.run import CAUGHT, FALSE_ALARM, MISSED
-from ais_integrity.simulate.scenarios import LENGTH_S, START, place_at
+from ais_integrity.simulate.scenarios import (LENGTH_S, MIDDLE_LATITUDE, MIDDLE_LONGITUDE, START,
+                                              place_at)
 
 PLAYER = Path(__file__).with_name("player")
 FIRST = "harbor"
 LIMITS = (5, 150)  # knots, the lowest and highest limit to try
 TRACK_EVERY_S = 4
+
+# What can lie under the ships. The simple coast comes with the app. The other two are public US
+# government maps, loaded from the internet only when the reader picks them. `url` is where the
+# square map tiles are and `zoom` is how detailed they are. NOAA counts zoom from 2, hence `less`.
+BACKGROUNDS = [
+    {"key": "simple", "name": "Simple", "credit": "real coast"},
+    {"key": "aerial", "name": "Aerial", "credit": "photo: USGS, USDA", "zoom": 13, "less": 0,
+     "url": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/"},
+    {"key": "chart", "name": "Chart", "credit": "NOAA chart, not for navigation",
+     "zoom": 14, "less": 2, "url": "https://gis.charttools.noaa.gov/arcgis/rest/services/"
+                                   "MarineChart_Services/NOAACharts/MapServer/tile/"},
+]
 
 # The page fills the window, so it needs none of the usual space around it.
 FULL_PAGE = """<style>
@@ -70,6 +84,8 @@ def player_data(scenario: Scenario, settings: Settings, limit: float | None = No
         "menu": [{"key": s.key, "name": s.name, "group": s.group, "about": s.about}
                  for s in SCENARIOS.values()],
         "start": START.timestamp() * 1000, "track_every": TRACK_EVERY_S, "land": land(),
+        "middle": [MIDDLE_LATITUDE, MIDDLE_LONGITUDE], "backgrounds": BACKGROUNDS,
+        "earth": {"name": f"{scenario.name.lower().replace(' ', '-')}-simulation.kml", "text": to_kml(scenario, run, limit)},
         "ships": [{"ref": ship.ref, "kind": ship.kind, "size": ship.size,
                    "track": [[round(value, 4) for value in place_at(ship, second)[:3]]
                              for second in range(0, LENGTH_S + 1, TRACK_EVERY_S)]}

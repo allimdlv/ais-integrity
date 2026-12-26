@@ -16,9 +16,11 @@
   </section>
   <section id="stage" aria-label="Playback">
     <div id="map">
+      <svg id="coast" aria-hidden="true"></svg>
+      <div id="tiles" aria-hidden="true"></div>
       <svg id="chart" role="img" aria-label="Map of made-up ships and their reports"></svg>
       <div id="top"><span id="clock"></span><span id="working" aria-live="polite"></span></div>
-      <p id="made-up">Made-up ships, real coast</p>
+      <p id="credit"></p>
     </div>
     <div id="bar">
       <button id="back" aria-label="Previous report" title="Previous report (left arrow)"><svg viewBox="0 0 20 20"><path d="M4 4h2.500v12H4zM17 4v12L7.500 10z"/></svg></button>
@@ -27,6 +29,7 @@
       <div id="track"><div id="marks" aria-hidden="true"></div><input type="range" id="seek" min="0" value="0" aria-label="Reports tested"></div>
       <button id="rate" aria-label="Playback speed" title="Playback speed"></button>
     </div>
+    <div id="backgrounds" role="group" aria-label="Map background"></div>
   </section>
   <section id="results" aria-label="Results">
     <h2>Speed each ship needed</h2>
@@ -37,6 +40,7 @@
       <div id="totals"></div>
       <p class="hint" id="empty"></p>
       <ul id="findings"></ul>
+      <button id="earth" title="Saves a KML file. Google Earth and ArcGIS can open it.">Save for Google Earth</button>
     </div>
   </section>
 </div>

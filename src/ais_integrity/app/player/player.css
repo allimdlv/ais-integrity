@@ -39,17 +39,31 @@ button:disabled { opacity: .35; cursor: default; }
 /* The map */
 #map { position: relative; scroll-margin-top: 3.75rem; height: 44vh; min-height: 280px; background: var(--sea);
   overflow: hidden; }
-#chart { display: block; width: 100%; height: 100%; }
+#coast, #tiles, #chart { position: absolute; inset: 0; width: 100%; height: 100%; }
+#tiles img { position: absolute; max-width: none; }
+/* Fade the public maps a little, so that the ships stand out. */
+#map.aerial, #map.chart { background: #fff; }
+#map.aerial #tiles { opacity: .82; }
+#map.chart #tiles { opacity: .6; }
+#map.aerial { --trail: #fff; --ship: #15202b; --place: #fff; }
+#map.aerial #chart { --flag: #ff5f1f; --key: #fff; }
+#map.chart { --trail: #4e6a7f; --ship: #2c4356; }
 #chart text { font-size: 13px; fill: var(--ink); stroke: var(--sea); stroke-width: 4px;
   paint-order: stroke; }
-#chart text.place { fill: var(--soft); stroke: var(--land); }
+#chart text.place { fill: var(--soft); stroke: var(--place, var(--land)); }
 #top { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap;
   gap: 8px; pointer-events: none; }
-#top span, #made-up { background: #fff; border-radius: 6px; padding: 4px 9px; }
+#top span, #credit { background: #fff; border-radius: 6px; padding: 4px 9px; }
 #top span:empty { display: none; }
 #clock { font-weight: 600; }
 #working.flagged { background: var(--flag); color: #fff; }
-#made-up { position: absolute; right: 12px; bottom: 12px; font-size: 13px; pointer-events: none; }
+#credit { position: absolute; right: 12px; bottom: 12px; font-size: 13px; pointer-events: none; }
+#backgrounds { display: flex; margin: 12px 16px; background: #fff; border: 1px solid var(--edge); border-radius: 8px;
+  overflow: hidden; }
+#backgrounds button { flex: 1; min-height: 44px; padding: 0 12px; font-size: 14px; }
+#backgrounds button:not([aria-pressed="true"]):hover { background: var(--fill); }
+#backgrounds [aria-pressed="true"] { background: var(--ink); color: #fff; }
+#backgrounds button:focus-visible { outline-offset: -4px; }
 
 /* Playing */
 #bar { display: flex; align-items: center; gap: 6px; padding: 10px 16px;
@@ -103,6 +117,9 @@ button:disabled { opacity: .35; cursor: default; }
 #findings [aria-current] { background: var(--wash); }
 #findings b { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
 #findings em { flex: none; font-style: normal; }
+#earth { width: 100%; min-height: 44px; margin-top: 8px; border: 1px solid var(--edge);
+  border-radius: 8px; }
+#earth:hover { background: var(--rail); }
 #findings em.wrong { color: var(--flag); }
 #findings span { display: block; font-size: 14px; color: var(--soft); }
 
@@ -114,7 +131,10 @@ button:disabled { opacity: .35; cursor: default; }
   #pick, #about { display: none; }
   #list { display: block; }
   #rule { margin: 16px 10px 0; }
-  #stage { display: flex; flex-direction: column; }
+  #stage { display: flex; flex-direction: column; position: relative; }
+  /* Over the map, above the credit line and the playback bar. */
+  #backgrounds { position: absolute; right: 12px; bottom: 116px; margin: 0; }
+  #backgrounds button { min-height: 36px; }
   #map { flex: 1; height: auto; min-height: 0; }
   #bar { border: 0; border-top: 1px solid var(--line); }
   #results { border-left: 1px solid var(--line); overflow-y: auto; }
