@@ -49,7 +49,7 @@ class Scenario:
     faults: tuple[Fault, ...] = ()
 
 
-TANKER = Ship("ship-0101", "Tanker", 11, 15, ((-4.8, 0.05), (-2.6, 0.05), (0.6, -0.3)))
+TANKER = Ship("ship-0101", "Tanker", 11, 15, ((-4.8, -0.2), (-2.6, -0.15), (0.6, -0.3)))
 FERRY = Ship("ship-0102", "Ferry", 34, 11, ((0.4, 5.6), (0.5, 0.6), (1.2, -0.9), (2.0, -4.2)))
 CARGO = Ship("ship-0103", "Cargo ship", 14, 14, ((3.1, -1.5), (1.5, -1.35), (0.3, 0.6), (0.1, 3)))
 TUG = Ship("ship-0104", "Tug", 7, 9, ((2.9, 3.2), (1.0, 2.7)))
@@ -57,7 +57,7 @@ FLEET = (TANKER, FERRY, CARGO, TUG)
 SPRINTER = Ship("ship-0105", "Fast boat", 56, 8, ((-2.9, 1.2), (0.0, 1.3)))
 # Gentle turns only: cutting a sharp corner would hide part of the distance from the rule.
 RACER = Ship("ship-0105", "Fast boat", 56, 8, (
-    (-6.8, -0.7), (-3.2, 0.1), (0.2, 1.1), (1.7, 2.4), (2.0, 4.0), (1.1, 5.1), (0.3, 8)))
+    (-6.8, -0.5), (-3.4, -0.2), (-1.0, 1.1), (0.8, 2.0), (1.4, 3.6), (0.7, 5.4)))
 
 SCENARIOS = {s.key: s for s in (
     Scenario("harbor", "Busy harbor", "Mixed",

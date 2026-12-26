@@ -11,7 +11,7 @@ from ais_integrity.app import rules, simulation
 from ais_integrity.settings import load_settings
 from ais_integrity.simulate import SCENARIOS, Fault, make_reports, run_scenario
 from ais_integrity.simulate.run import CAUGHT, FALSE_ALARM, MISSED, describe
-from ais_integrity.simulate.scenarios import FLEET, TANKER, Scenario
+from ais_integrity.simulate.scenarios import FLEET, LENGTH_S, TANKER, Scenario, place_at
 
 SETTINGS = load_settings(CONFIG)
 
@@ -64,6 +64,24 @@ def test_the_rule_never_sees_the_answer_key(monkeypatch):
 
 def test_a_simulation_is_the_same_every_time():
     assert make_reports(SCENARIOS["harbor"]).equals(make_reports(SCENARIOS["harbor"]))
+
+
+def on_land(x, y):
+    """Count the coastlines crossed going east from a point. An odd number means land."""
+    crossed = 0
+    for ring in (ring for shape in simulation.land() for ring in shape):
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+            if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                crossed += 1
+    return crossed % 2 == 1
+
+
+def test_no_ship_really_sails_over_land():
+    assert on_land(-1.5, -2)  # San Francisco
+    ships = {ship for scenario in SCENARIOS.values() for ship in scenario.ships}
+    for ship in ships:
+        for second in range(0, LENGTH_S + 1, 10):
+            assert not on_land(*place_at(ship, second)[:2]), (ship.kind, second)
 
 
 def test_an_unknown_fault_is_refused():
