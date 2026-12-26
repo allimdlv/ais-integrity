@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import math
+from functools import cache
+from pathlib import Path
 
 import pandas as pd
 import pydeck as pdk
@@ -12,15 +15,26 @@ from ais_integrity.rules.impossible_speed import round_speed
 from ais_integrity.settings import Area
 
 # Orange means "flagged" and nothing else, so an ordinary ship never looks suspicious.
-TRACK_BLUE = [95, 139, 176]
-NAVY = [11, 74, 122]
-FLAG_ORANGE = [185, 60, 0]
-INK = [23, 35, 46]
+TRACK_BLUE = [78, 106, 127]
+NAVY = [11, 90, 148]
+FLAG_ORANGE = [191, 63, 6]
+INK = [21, 32, 43]
 WHITE = [255, 255, 255]
+LAND = [213, 216, 211]
+SEA = "#E4EDF2"
 
 STREET_MAP = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
 # An empty style written out in full. With no style at all, Streamlit quietly fetches CARTO's map.
-BLANK_MAP = 'data:application/json,{"version":8,"sources":{},"layers":[]}'
+# "%23" is "#", which would otherwise end the address.
+BLANK_MAP = ('data:application/json,{"version":8,"sources":{},"layers":[{"id":"sea",'
+             '"type":"background","paint":{"background-color":"%23' + SEA[1:] + '"}}]}')
+
+# Land around the Bay, simplified from NOAA's public Medium Resolution Shoreline. Each shape is a
+# list of rings, [longitude, latitude]: the outline first, then any holes. Only for finding your
+# way: it is off by 50 metres or more in places, and no rule uses it.
+COAST = Path(__file__).with_name("coast.json")
+# The typeface of the rest of the app. The map's own default is a typewriter face.
+FONT = pdk.types.String('"Source Sans", sans-serif')
 
 # Approximate positions, only to help a reader find their way without a background map.
 # The last value says which end of the name touches the place, so that names stay off the water.
@@ -32,7 +46,7 @@ PLACES = pd.DataFrame([
 ], columns=["name", "longitude", "latitude", "anchor"])
 
 # The size the view is fitted to. The real width depends on the reader's window.
-MAP_WIDTH, MAP_HEIGHT = 700, 560
+MAP_WIDTH, MAP_HEIGHT = 480, 560
 
 
 def view_of(latitudes: list[float], longitudes: list[float], closest_zoom: float = 13,
@@ -80,7 +94,7 @@ def track_layers(pieces: pd.DataFrame, name: str, color: list[int], opacity: flo
 
 def ship_layers(pieces: pd.DataFrame, chosen: pd.DataFrame) -> list[pdk.Layer]:
     """Every piece as a thin blue line, and the chosen pieces as thick navy lines on top."""
-    layers = track_layers(pieces, "all", TRACK_BLUE, 0.5 if chosen.empty else 0.15, 2)
+    layers = track_layers(pieces, "all", TRACK_BLUE, 0.45 if chosen.empty else 0.18, 2)
     if not chosen.empty:
         layers += track_layers(chosen, "chosen", NAVY, 1.0, 4)
     return layers
@@ -115,7 +129,7 @@ def flag_layers(flags: pd.DataFrame, chosen_event: int) -> list[pdk.Layer]:
             label = pd.DataFrame({"text": [f"Event {chosen_event}"], "point": [
                 max(ends["point"], key=lambda point: point[1])]})  # above the northernmost ring
             layers.append(pdk.Layer("TextLayer", label, id="event-label", get_text="text",
-                                    get_position="point", get_color=FLAG_ORANGE, get_size=16,
+                                    get_position="point", get_color=FLAG_ORANGE, get_size=16, font_family=FONT,
                                     get_pixel_offset=[0, -24], background=True,
                                     get_background_color=[*WHITE, 230]))
     return layers
@@ -148,21 +162,31 @@ def plant_layers(plant, pairs: pd.DataFrame) -> list[pdk.Layer]:
                   get_color=INK, get_size=30, character_set=pdk.types.String("\u25a1\u25c6"),
                   pickable=True),
         pdk.Layer("TextLayer", marks, id="plant-names", get_text="tip", get_position="point",
-                  get_color=INK, get_size=14, get_pixel_offset="offset", background=True,
-                  get_background_color=[*WHITE, 230]),
+                  get_color=INK, get_size=15, font_family=FONT,
+                  get_pixel_offset="offset",
+                  background=True, get_background_color=[*WHITE, 230]),
     ]
 
 
+@cache
+def _land() -> tuple[dict, ...]:
+    return tuple({"shape": shape} for shape in json.loads(COAST.read_text()))
+
+
+def land_layer() -> pdk.Layer:
+    return pdk.Layer("PolygonLayer", list(_land()), id="land", get_polygon="shape",
+                     get_fill_color=LAND, stroked=False)
+
+
 def place_layer() -> pdk.Layer:
-    return pdk.Layer("TextLayer", PLACES, id="places", get_text="name", get_color=INK,
+    return pdk.Layer("TextLayer", PLACES, id="places", get_text="name", get_color=INK, font_family=FONT,
                      get_position=["longitude", "latitude"], get_size=14,
-                     get_text_anchor="anchor", background=True,
-                     get_background_color=[*WHITE, 200])
+                     get_text_anchor="anchor")
 
 
 def make_deck(layers: list[pdk.Layer], view: pdk.ViewState, street_map: bool = False) -> pdk.Deck:
     return pdk.Deck(
-        layers=layers, initial_view_state=view,
+        layers=layers if street_map else [land_layer(), *layers], initial_view_state=view,
         map_provider="carto" if street_map else None,
         map_style=STREET_MAP if street_map else BLANK_MAP, tooltip={"text": "{tip}"},
     )

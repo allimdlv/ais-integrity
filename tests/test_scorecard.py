@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from helpers import CONFIG, as_final_day, five_hours_of_two_ships, noaa_row, write_day
 
+from ais_integrity.app import scorecard
 from ais_integrity.app.data import Source, load_day
 from ais_integrity.score.command import main as ais_score
 from ais_integrity.score.hand_check import build_sheet, sheet_path
@@ -64,10 +65,20 @@ def test_a_practice_day_is_never_presented_as_the_test_result(open_page, config,
 def test_missed_jumps_come_first_and_caught_ones_are_one_click_away(open_page, config, tmp_path):
     app = open_page(five_hours_of_two_ships(tmp_path), config())
     assert "Missed" in [s.value for s in app.subheader]
+    # A row far down the missed list may not exist in the caught list.
+    missed_rows = len(app.dataframe[1].value)
+    app.session_state["plant"] = {"selection": {"rows": [missed_rows - 1], "columns": [],
+                                                "cells": []}}
     app.button_group(key="plant-show").set_value("Caught").run()
     assert not app.exception
     assert "Caught" in [s.value for s in app.subheader]
     assert "999000" not in "".join(str(e.proto) for e in app.main if hasattr(e, "proto"))
+
+
+@pytest.mark.parametrize("caught, missed, shown", [
+    (999, 1, "99% caught"), (1, 999, "0% caught"), (10, 0, "100% caught"), (1, 1, "50% missed")])
+def test_the_share_bar_never_rounds_a_miss_away(caught, missed, shown):
+    assert shown in scorecard.share_bar(caught, missed)
 
 
 def test_too_little_data_is_explained(open_page, config, tmp_path):

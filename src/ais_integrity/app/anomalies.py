@@ -8,10 +8,14 @@ import streamlit as st
 
 from ais_integrity.app import map as maps
 from ais_integrity.app.data import MINUTES_AROUND, ScreenDay
-from ais_integrity.app.shared import cleaning_details, day_caption, picker, street_map_toggle
+from ais_integrity.app.shared import (cleaning_details, day_caption, street_map_toggle,
+                                      table_picker)
 from ais_integrity.export import FORMATS
 from ais_integrity.rules.impossible_speed import (POSSIBLE_CAUSES, RULE_ID, RULE_VERSION,
                                                  round_speed)
+
+
+EVENT_LIST_HEIGHT = 560
 
 
 def _key(meaning: str, color: str, width: int, ring: str = "") -> str:
@@ -24,19 +28,26 @@ def _key(meaning: str, color: str, width: int, ring: str = "") -> str:
 
 
 # The same marks and colors as in map.py.
-MAP_KEY = '<div style="display:flex;flex-wrap:wrap;row-gap:8px">' + "".join([
-    _key("Flagged pair", "#B93C00", 2, ring="#FFFFFF"),
-    _key("Chosen event", "#B93C00", 4, ring="#B93C00"),
-    _key("Chosen ship", "#0B4A7A", 4),
-    _key("All tracks", "#5F8BB0", 2),
+MAP_KEY = '<div style="display:flex;flex-wrap:wrap;row-gap:8px;font-size:14px">' + "".join([
+    _key("Other flagged pair", "#BF3F06", 2, ring="#FFFFFF"),
+    _key("Chosen event", "#BF3F06", 4, ring="#BF3F06"),
+    _key("Chosen ship", "#0B5A94", 4),
+    _key("All tracks", "#7C94A6", 2),
 ]) + "</div>"
 
 
-def _event_name(event: pd.DataFrame) -> str:
-    first = event.iloc[0]
-    count = len(event)
-    return (f"Event {first.event} · {first.vessel_ref} · {first.time_start:%H:%M} UTC · "
-            f"{count} flag{'s' if count > 1 else ''}")
+def event_table(day: ScreenDay) -> pd.DataFrame:
+    """One line per event, the highest speed first. An event shows its largest flag."""
+    flags = day.flags.assign(confidence=[a["confidence"].capitalize() for a in day.alerts])
+    largest = flags.loc[flags.groupby("event")["speed_kn"].idxmax()]
+    largest = largest.sort_values(["speed_kn", "event"], ascending=[False, True])
+    return pd.DataFrame({
+        "Event": largest["event"], "Time": largest["time_start"].dt.strftime("%H:%M"),
+        "Ship": largest["vessel_ref"],
+        "Knots": [round_speed(speed, limit) for speed, limit in
+                  zip(largest["speed_kn"], largest["speed_limit_kn"])],
+        "Confidence": largest["confidence"],
+    }).reset_index(drop=True)
 
 
 def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
@@ -44,7 +55,7 @@ def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
     rows = pd.DataFrame({
         "what": ["Reported before", "Reported after", "Needed"],
         "knots": [flag.reported_speed_start_kn, flag.reported_speed_end_kn, flag.speed_kn],
-        "color": ["#0B4A7A", "#0B4A7A", "#B93C00"],
+        "color": ["#0B5A94", "#0B5A94", "#BF3F06"],
     })
     # A missing speed must read as missing, not as zero.
     rows["label"] = [f"{round_speed(k, speed_limit):g} knots" if pd.notna(k) else "Not given"
@@ -59,10 +70,13 @@ def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
     # Labels start to the right of both the bar and the limit line, so neither runs through them.
     rows["at"] = rows["knots"].fillna(0).clip(lower=speed_limit)
     labels = base.mark_text(
-        align="left", dx=6, fontSize=14, color="#17232E").encode(x="at:Q", text="label:N")
+        align="left", dx=6, fontSize=14, color="#15202B").encode(x="at:Q", text="label:N")
     limit = alt.Chart(pd.DataFrame({"knots": [speed_limit]})).mark_rule(
-        color="#17232E", strokeWidth=2).encode(x="knots:Q")
-    return (bars + limit + labels).properties(height=120)
+        color="#15202B", strokeWidth=2).encode(x="knots:Q")
+    name = alt.Chart(pd.DataFrame({"knots": [speed_limit], "label": [f"Limit {speed_limit:g}"]})
+                     ).mark_text(baseline="bottom", fontSize=13, color="#15202B").encode(
+        x="knots:Q", y=alt.value(-4), text="label:N")
+    return (bars + limit + labels + name).properties(height=150)
 
 
 def _evidence_table(event: pd.DataFrame) -> pd.DataFrame:
@@ -81,76 +95,104 @@ def _evidence_table(event: pd.DataFrame) -> pd.DataFrame:
 
 
 def _downloads(day: ScreenDay) -> None:
-    with st.container(border=True):
-        st.subheader("Export all alerts")
-        st.write("Keep these files private. Ship IDs are masked, but exact times and positions can "
-                 "be matched to NOAA's public file.")
-        uses = {"jsonl": ("JSON Lines", "for security tools"), "csv": ("CSV", "for spreadsheets"),
-                "geojson": ("GeoJSON", "for maps")}
-        for column, (ending, convert) in zip(st.columns(3), FORMATS.items()):
-            name, use = uses[ending]
-            column.download_button(f"{name}, {use}", convert(day.alerts), width="stretch",
-                                   file_name=f"alerts.{ending}", on_click="ignore")
+    st.write("Keep these files private. Ship IDs are masked, but exact times and positions can "
+             "be matched to NOAA's public file.")
+    uses = {"jsonl": ("JSON Lines", "for security tools"), "csv": ("CSV", "for spreadsheets"),
+            "geojson": ("GeoJSON", "for maps")}
+    for ending, convert in FORMATS.items():
+        name, use = uses[ending]
+        st.download_button(f"{name}, {use}", convert(day.alerts), width="stretch",
+                           file_name=f"alerts.{ending}", on_click="ignore")
+
+
+def _summary(day: ScreenDay) -> str:
+    def count(number: int, thing: str) -> str:
+        return f"{number:,} {thing}{'' if number == 1 else 's'}"
+
+    return (f"**{count(day.rule.events, 'event')} to review**, from "
+            f"{count(day.rule.flags, 'flag')} on {day.rule.ships_flagged:,} of "
+            f"{count(len(day.ships), 'ship')}.")
 
 
 def page(day: ScreenDay) -> None:
-    limit, gap = day.settings.speed_limit_knots, day.settings.longest_gap_minutes
-    st.title("Position anomalies")
-    day_caption(day)
-
-    for column, name, value in zip(
-            st.columns(4), ("Events to review", "Flags", "Ships with a flag", "Pairs judged"),
-            (day.rule.events, day.rule.flags, day.rule.ships_flagged, day.rule.judged)):
-        column.metric(name, f"{value:,}", border=True)
-    st.write(f"A flag means two neighbouring reports from one ship need more than {limit:g} knots. "
-             "Flags in a row count as one event. "
-             f"{day.rule.over_longest_gap:,} pairs were more than {gap:g} minutes apart, so they "
-             "were not judged.")
+    limit = day.settings.speed_limit_knots
+    heading, export = st.columns([5, 1], vertical_alignment="bottom")
+    with heading:
+        st.title("Position anomalies")
+        day_caption(day)
     if day.flags.empty:
         st.info(f"No pair of reports needed more than {limit:g} knots. The rule found nothing. "
                 "That does not mean that every report is right.")
+        _counting(day)
         cleaning_details(day)
         return
+    with export.popover("Export alerts", width="stretch"):
+        _downloads(day)
 
-    names = {number: _event_name(event) for number, event in day.flags.groupby("event")}
-    chosen = picker("Event to review", names, key="event")
+    events = event_table(day)
+    left, middle, right = st.columns([11, 13, 10], gap="medium")
+    with left:
+        st.write(_summary(day))
+        row = table_picker(events, "event", EVENT_LIST_HEIGHT, {
+            "Event": st.column_config.NumberColumn(width=52),
+            "Time": st.column_config.TextColumn(width=52, help="UTC"),
+            "Knots": st.column_config.NumberColumn(
+                width=58, help="The speed needed between the two reports"),
+        })
+        st.caption("Highest speed first. Choose a row to see it on the map, or a heading to sort.")
+    chosen = int(events["Event"].iloc[row])
     event = day.flags[day.flags["event"] == chosen]
     largest = event.loc[event["speed_kn"].idxmax()]
-    near = day.pieces_near(largest.vessel_ref, event["time_start"].min(), event["time_end"].max())
+    with middle:
+        _event_map(day, event, chosen, largest.vessel_ref)
+    with right:
+        _why(day, event, chosen, largest)
 
-    left, right = st.columns([3, 2], gap="medium")
-    with left.container(border=True):
-        zoom_column, street_column = st.columns(2)
-        zoom = zoom_column.toggle("Zoom to this event", value=True, key="zoom")
-        street_map = street_map_toggle(street_column)
-        view = maps.view_of_area(day.settings.area)
-        if zoom:
-            view = maps.view_of([*event["latitude_start"], *event["latitude_end"]],
-                                [*event["longitude_start"], *event["longitude_end"]])
-        layers = [*maps.ship_layers(day.pieces, near), maps.place_layer(),
-                  *maps.flag_layers(event if zoom else day.flags, chosen)]
-        st.pydeck_chart(maps.make_deck(layers, view, street_map), height=maps.MAP_HEIGHT)
-        st.html(MAP_KEY)
-        st.caption(f"The chosen ship is shown {MINUTES_AROUND} minutes either way. Turn the zoom "
-                   "off to see the other flagged pairs.")
-    with right.container(border=True):
-        st.subheader(f"Why event {chosen} was flagged")
-        st.write(largest.why.split(" Possible causes:")[0])
-        if len(event) > 1:
-            st.write(f"This is the largest of {len(event)} flags in a row, counted as one event.")
-        alert = day.alerts[event["speed_kn"].idxmax()]
-        st.markdown(f"**Confidence: {alert['confidence']}**  \n{alert['confidence_reason']}")
-        st.markdown("**Speed the ship reported, against speed needed**")
-        st.altair_chart(speed_chart(largest, limit), width="stretch")
-        st.caption(f"The black line is the {limit:g} knot limit.")
-        st.markdown("**Possible causes, in no order of likelihood**\n"
-                    + "\n".join(f"- {cause[0].upper()}{cause[1:]}" for cause in POSSIBLE_CAUSES))
-        st.caption("The rule can't tell these apart, or say which of the two reports is wrong.")
-
-    with st.container(border=True):
-        st.subheader(f"Evidence for event {chosen}, {largest.vessel_ref}")
-        st.dataframe(_evidence_table(event), hide_index=True)
-        st.caption(f"Rule: {RULE_ID}, version {RULE_VERSION}. File rows point to the two reports "
-                   f"in {day.source_file}.")
-    _downloads(day)
+    st.subheader(f"Evidence for event {chosen}, {largest.vessel_ref}")
+    st.dataframe(_evidence_table(event), hide_index=True)
+    st.caption(f"Rule: {RULE_ID}, version {RULE_VERSION}. File rows point to the two reports "
+               f"in {day.source_file}.")
+    _counting(day)
     cleaning_details(day)
+
+
+def _event_map(day: ScreenDay, event: pd.DataFrame, chosen: int, vessel_ref: str) -> None:
+    near = day.pieces_near(vessel_ref, event["time_start"].min(), event["time_end"].max())
+    # The switches sit below the map but decide what the map shows.
+    map_place = st.container()
+    st.html(MAP_KEY)
+    zoom_column, street_column = st.columns(2)
+    zoom = zoom_column.toggle("Zoom to this event", value=True, key="zoom")
+    street_map = street_map_toggle(street_column)
+    view = maps.view_of_area(day.settings.area)
+    if zoom:
+        view = maps.view_of([*event["latitude_start"], *event["latitude_end"]],
+                            [*event["longitude_start"], *event["longitude_end"]])
+    layers = [*maps.ship_layers(day.pieces, near), maps.place_layer(),
+              *maps.flag_layers(event if zoom else day.flags, chosen)]
+    map_place.pydeck_chart(maps.make_deck(layers, view, street_map), height=maps.MAP_HEIGHT)
+    st.caption(f"The chosen ship is shown {MINUTES_AROUND} minutes either way. The coast is "
+               "approximate.")
+
+
+def _why(day: ScreenDay, event: pd.DataFrame, chosen: int, largest) -> None:
+    limit = day.settings.speed_limit_knots
+    st.subheader(f"Event {chosen} needed {round_speed(largest.speed_kn, limit):g} knots")
+    st.write(largest.why.split(" Possible causes:")[0])
+    if len(event) > 1:
+        st.caption(f"This is the largest of {len(event)} flags in a row, counted as one event.")
+    st.altair_chart(speed_chart(largest, limit), width="stretch")
+    alert = day.alerts[event["speed_kn"].idxmax()]
+    st.markdown(f"**{alert['confidence'].capitalize()} confidence.** {alert['confidence_reason']}")
+    st.markdown("**Possible causes, in no order of likelihood**\n"
+                + "\n".join(f"- {cause[0].upper()}{cause[1:]}" for cause in POSSIBLE_CAUSES))
+    st.caption("The rule can't tell these apart, or say which of the two reports is wrong.")
+
+
+def _counting(day: ScreenDay) -> None:
+    limit, gap = day.settings.speed_limit_knots, day.settings.longest_gap_minutes
+    with st.expander(f"How flags are counted: {day.rule.judged:,} pairs of reports judged"):
+        st.write(f"A flag means two neighbouring reports from one ship need more than {limit:g} "
+                 "knots. Flags in a row count as one event. "
+                 f"{day.rule.over_longest_gap:,} pairs were more than {gap:g} minutes apart, so "
+                 "they were not judged.")

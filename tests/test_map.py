@@ -99,6 +99,34 @@ def test_background_map_is_off_unless_asked_for():
     assert "cartocdn" in maps.make_deck([], view, street_map=True).to_json()
 
 
+def test_land_is_drawn_under_everything_but_not_over_a_street_map():
+    view = maps.view_of_area(BAY)
+    plain = json.loads(maps.make_deck([maps.place_layer()], view).to_json())
+    street = json.loads(maps.make_deck([maps.place_layer()], view, street_map=True).to_json())
+    assert [layer["id"] for layer in plain["layers"]] == ["land", "places"]
+    assert [layer["id"] for layer in street["layers"]] == ["places"]
+
+
+def _on_land(longitude, latitude):
+    def inside(ring):
+        crossings = 0
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+            if (y1 > latitude) != (y2 > latitude):
+                crossings += longitude < x1 + (latitude - y1) * (x2 - x1) / (y2 - y1)
+        return crossings % 2 == 1
+    return any(inside(shape[0]) and not any(map(inside, shape[1:]))
+               for shape in json.loads(maps.COAST.read_text()))
+
+
+@pytest.mark.parametrize("place, longitude, latitude, land", [
+    ("middle of the Bay", -122.33, 37.70, False), ("Golden Gate", -122.478, 37.815, False),
+    ("open ocean", -122.58, 37.70, False), ("San Pablo Bay", -122.40, 38.06, False),
+    ("San Francisco", -122.44, 37.76, True), ("Oakland hills", -122.20, 37.82, True),
+    ("Angel Island", -122.43, 37.861, True)])
+def test_the_coast_puts_land_and_water_in_the_right_places(place, longitude, latitude, land):
+    assert _on_land(longitude, latitude) is land
+
+
 def test_single_reports_are_dots_and_the_chosen_ship_is_drawn_apart():
     pieces = build_pieces(reports(("ship-0001", 0, 37.5), ("ship-0001", 1, 37.6),
                                   ("ship-0002", 0, 37.5)), 10)

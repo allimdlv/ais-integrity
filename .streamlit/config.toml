@@ -14,13 +14,16 @@ showErrorDetails = "none"
 
 [theme]
 base = "light"
-primaryColor = "#0B4A7A"
-textColor = "#17232E"
+primaryColor = "#0B5A94"
+textColor = "#15202B"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F6F9"
-borderColor = "#7D8B98"
-linkColor = "#0B4A7A"
-headingFontSizes = ["2rem", "1.375rem", "1.125rem"]
-headingFontWeights = [700, 600, 600]
+secondaryBackgroundColor = "#F6F7F8"
+# Dark enough to see the edge of a control. Tables get lighter lines, so the numbers stand out.
+borderColor = "#86929D"
+dataframeBorderColor = "#DFE3E7"
+dataframeHeaderBackgroundColor = "#F6F7F8"
+linkColor = "#0B5A94"
+headingFontSizes = ["1.75rem", "1.375rem", "1.125rem"]
+headingFontWeights = [600, 600, 600]
 metricValueFontSize = "2rem"
-metricValueFontWeight = 700
+metricValueFontWeight = 600
