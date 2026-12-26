@@ -13,7 +13,7 @@ dependencies = [
     "pydeck>=0.9",
     "pyproj>=3.6",
     "pyyaml>=6",
-    "streamlit>=1.50",
+    "streamlit>=1.51",
     "websockets>=13",
     "zstandard>=0.23",
 ]
@@ -35,6 +35,9 @@ ais-summary = "ais_integrity.summary:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"ais_integrity.app" = ["player/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,131 @@
+"""Tests for the simulation. Every ship is made up, and the real speed rule does the testing."""
+
+import json
+from dataclasses import replace
+
+import pytest
+
+from helpers import CONFIG
+
+from ais_integrity.app import rules, simulation
+from ais_integrity.settings import load_settings
+from ais_integrity.simulate import SCENARIOS, Fault, make_reports, run_scenario
+from ais_integrity.simulate.run import CAUGHT, FALSE_ALARM, MISSED, describe
+from ais_integrity.simulate.scenarios import FLEET, LENGTH_S, TANKER, Scenario, place_at
+
+SETTINGS = load_settings(CONFIG)
+
+
+def results(key, limit=45):
+    return [finding.result for finding in run_scenario(SCENARIOS[key], limit, 10).findings]
+
+
+@pytest.mark.parametrize("key, expected", [
+    ("harbor", [CAUGHT, CAUGHT, MISSED, MISSED, FALSE_ALARM]), ("big-jump", [CAUGHT]),
+    ("small-jump", [MISSED]), ("drift", [MISSED]), ("same-second", [CAUGHT]),
+    ("silence", [MISSED]), ("backwards", [MISSED]), ("stuck", [MISSED]), ("clock", [CAUGHT]),
+    ("fast-boat", [FALSE_ALARM])])
+def test_each_simulation_ends_as_its_page_says(key, expected):
+    assert results(key) == expected
+
+
+def test_every_simulation_is_checked_above():
+    checked = test_each_simulation_ends_as_its_page_says.pytestmark[0].args[1]
+    assert {key for key, _ in checked} == set(SCENARIOS)
+
+
+def test_the_examples_on_the_rules_page_are_true():
+    wanted = {"Catches": CAUGHT, "Misses": MISSED, "Wrongly flags": FALSE_ALARM}
+    for word, key in rules.EXAMPLES.items():
+        assert set(results(key)) == {wanted[word]}
+
+
+def test_a_lower_limit_catches_more_and_a_higher_one_less():
+    assert results("small-jump", limit=30) == [CAUGHT, *[FALSE_ALARM] * (
+        len(results("small-jump", limit=30)) - 1)]
+    assert FALSE_ALARM in results("small-jump", limit=30)  # the ferry does 34 knots
+    assert results("fast-boat", limit=60) == []
+
+
+def test_without_faults_only_the_fast_boat_is_flagged():
+    calm = Scenario("calm", "", "", "", FLEET)
+    assert run_scenario(calm, 45, 10).findings == []
+    assert (make_reports(calm)["faults"].str.len() == 0).all()
+
+
+def test_the_rule_never_sees_the_answer_key(monkeypatch):
+    seen = []
+    real = run_scenario.__globals__["measure_pairs"]
+    monkeypatch.setitem(run_scenario.__globals__, "measure_pairs",
+                        lambda reports, gap: seen.extend(reports.columns) or real(reports, gap))
+    run_scenario(SCENARIOS["harbor"], 45, 10)
+    assert seen and not {"faults", "true_x", "true_y", "x", "y"} & set(seen)
+
+
+def test_a_simulation_is_the_same_every_time():
+    assert make_reports(SCENARIOS["harbor"]).equals(make_reports(SCENARIOS["harbor"]))
+
+
+def on_land(x, y):
+    """Count the coastlines crossed going east from a point. An odd number means land."""
+    crossed = 0
+    for ring in (ring for shape in simulation.land() for ring in shape):
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+            if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                crossed += 1
+    return crossed % 2 == 1
+
+
+def test_no_ship_really_sails_over_land():
+    assert on_land(-1.5, -2)  # San Francisco
+    ships = {ship for scenario in SCENARIOS.values() for ship in scenario.ships}
+    for ship in ships:
+        for second in range(0, LENGTH_S + 1, 10):
+            assert not on_land(*place_at(ship, second)[:2]), (ship.kind, second)
+
+
+def test_an_unknown_fault_is_refused():
+    fault = Fault("typo", TANKER.ref, 3)
+    with pytest.raises(ValueError, match="typo"):
+        make_reports(Scenario("x", "", "", "", FLEET, (fault,)))
+    with pytest.raises(ValueError, match="typo"):
+        describe(fault)
+
+
+# --- What the player is given --------------------------------------------------------------
+
+@pytest.mark.parametrize("key", SCENARIOS)
+def test_the_player_gets_the_same_answers_as_the_rule(key):
+    data = simulation.player_data(SCENARIOS[key], SETTINGS)
+    json.dumps(data, allow_nan=False)  # a missing value must arrive as null, not as NaN
+    for step in data["steps"]:
+        flagged = step["speed"] is not None and step["speed"] > data["limit"]
+        assert (step["verdict"] == "flagged") == flagged
+    times = [step["time"] for step in data["steps"]]
+    assert times == sorted(times)
+
+
+def test_events_do_not_give_away_whether_the_rule_was_right():
+    data = simulation.player_data(SCENARIOS["harbor"], SETTINGS)
+    assert len(data["events"]) == 3
+    assert all(set(event) == {"step", "title", "detail"} for event in data["events"])
+
+
+def test_trying_another_limit_never_looks_like_the_projects_own():
+    own = simulation.player_data(SCENARIOS["harbor"], SETTINGS)
+    tried = simulation.player_data(SCENARIOS["harbor"], SETTINGS, 60.0)
+    assert "not locked yet" in own["limit_note"]
+    assert "The project's limit is 45 knots" in tried["limit_note"]
+    locked = simulation.player_data(SCENARIOS["harbor"], replace(SETTINGS, limit_locked=True))
+    assert "It is locked" in locked["limit_note"]
+
+
+@pytest.mark.parametrize("choice, expected", [
+    ({"scenario": "drift", "limit": 60}, {"scenario": "drift", "limit": 60}),
+    ({"scenario": "drift", "limit": 9999}, {"scenario": "drift", "limit": 150}),
+    ({"scenario": "nope", "limit": 60}, None), (None, None)])
+def test_a_choice_from_the_browser_is_checked(monkeypatch, choice, expected):
+    state = {"player": {"choice": choice}}
+    monkeypatch.setattr(simulation.st, "session_state", state)
+    simulation._changed()
+    assert state.get("simulation") == expected
