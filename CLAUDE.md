@@ -82,8 +82,8 @@ src/ais_integrity/
   score/       scoring, saved results (ais-score), hand-check sheet (ais-review)
   export/      JSON Lines, CSV, GeoJSON (ais-export)
   simulate/    made-up ships and faults, tested by the real rule, and saved for Google Earth
-  app/         main.py starts the screens: home, simulation, rules. Under "Real data": position
-               anomalies, ship tracks, scorecard. player/ only draws what Python worked out. Its
+  app/         main.py starts the screens: home, simulation, rules. Under "Real data": replay,
+               position anomalies, ship tracks, scorecard. player/ only draws what Python worked out. Its
                simple map must work offline; the USGS and NOAA maps load only when picked
 config.yaml    limits and settings (test area, longest gap, speed limit)
 tests/

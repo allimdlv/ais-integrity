@@ -2,9 +2,7 @@
 // answers, in order. It never works out a speed or decides about a flag.
 
 const RATES = [1, 2, 4];
-const SECONDS_PER_SECOND = 40; // at 1x, 40 simulated seconds pass in one real second
 const HOLD = { flagged: 1.8, "not judged": 1.8, first: 0.14, passes: 0.14 }; // seconds to pause
-const VIEW = { x: -0.7, y: 0.7, width: 11.4, height: 9.8 }; // nautical miles that must fit
 const PLACES = [["San Francisco", -1.3, -2.6], ["Oakland", 4.2, -1.95], ["Sausalito", -4.1, 2.3],
   ["Angel Island", -0.95, 2.5], ["Richmond", 2.6, 6.3]];
 const MAP_WIDTH = 21600; // nautical miles around the equator: 360 degrees of 60 minutes
@@ -34,12 +32,12 @@ function createPlayer(root) {
   let selected = null, drag = null, sending = 0; // the report being moved: { ref, x, y }
 
   // --- From nautical miles to pixels ---------------------------------------------------------
-  const unit = () => Math.min(width / VIEW.width, height / VIEW.height);
-  const X = x => width / 2 + (x - VIEW.x) * unit();
-  const Y = y => height / 2 - (y - VIEW.y) * unit();
+  const unit = () => Math.min(width / data.view.width, height / data.view.height);
+  const X = x => width / 2 + (x - data.view.x) * unit();
+  const Y = y => height / 2 - (y - data.view.y) * unit();
   const spot = event => { // the reverse, for a click or a touch
     const box = map.getBoundingClientRect();
-    return { x: VIEW.x + (event.clientX - box.left - width / 2) / unit(), y: VIEW.y - (event.clientY - box.top - height / 2) / unit() };
+    return { x: data.view.x + (event.clientX - box.left - width / 2) / unit(), y: data.view.y - (event.clientY - box.top - height / 2) / unit() };
   };
   const place = p => [X(p.x), Y(p.y)];
 
@@ -66,14 +64,16 @@ function createPlayer(root) {
   // Lay the square tiles of a public map under the ships. Every corner goes through the same
   // latitude and longitude as the ships, so both fit. A tile that fails leaves the coast visible.
   function drawTiles() {
-    const chosenMap = data.backgrounds.find(b => b.key === background), { url, zoom, less } = chosenMap;
+    const chosenMap = data.backgrounds.find(b => b.key === background), { url, sharper, most, less } = chosenMap;
     const [latitude, longitude] = data.middle, shrink = Math.cos(latitude * Math.PI / 180);
     map.className = background;
-    $("credit").textContent = "Made-up ships, " + chosenMap.credit;
+    $("credit").textContent = data.who + ", " + chosenMap.credit;
     $("backgrounds").innerHTML = data.backgrounds.map(b =>
       `<button data-key="${b.key}" aria-pressed="${b.key === background}">${b.name}</button>`).join("");
     $("tiles").replaceChildren();
     if (!url || !width) return;
+    // The first zoom at which one pixel of the map is no larger than one pixel of the page.
+    const zoom = Math.min(most, sharper + Math.ceil(Math.log2(unit() * MAP_WIDTH * shrink / 256)));
     const count = 2 ** zoom;
     const column = x => (longitude + x / 60 / shrink + 180) * 60 / MAP_WIDTH * count;
     const row = y => (1 - Math.asinh(Math.tan((latitude + y / 60) * Math.PI / 180)) / Math.PI) / 2 * count;
@@ -84,8 +84,8 @@ function createPlayer(root) {
       map.className = "simple"; // its colors stay readable without the photo or the chart
       $("credit").textContent = "Some of this map didn't load. It needs internet.";
     };
-    for (let i = Math.floor(column(VIEW.x - across)); i <= column(VIEW.x + across); i++) {
-      for (let j = Math.floor(row(VIEW.y + down)); j <= row(VIEW.y - down); j++) {
+    for (let i = Math.floor(column(data.view.x - across)); i <= column(data.view.x + across); i++) {
+      for (let j = Math.floor(row(data.view.y + down)); j <= row(data.view.y - down); j++) {
         const tile = new Image();
         tile.alt = ""; tile.draggable = false; tile.referrerPolicy = "no-referrer";
         tile.style.cssText = `left:${left(i)}px;top:${top(j)}px;width:${left(i + 1) - left(i)}px;height:${top(j + 1) - top(j)}px`;
@@ -97,10 +97,12 @@ function createPlayer(root) {
   }
 
   function namesAndScale() {
-    const names = background === "chart" ? "" : PLACES.map(([name, x, y]) => // a chart has its own
+    const names = background === "chart" ? "" : PLACES.filter(([name, x]) => // a chart has its own names
+      X(x) > name.length * 3.5 && X(x) < width - name.length * 3.5).map(([name, x, y]) =>
       `<text class="place" x="${X(x)}" y="${Y(y)}" text-anchor="middle">${name}</text>`).join("");
-    return names + `<path d="M16 ${height - 16}h${unit() * 2}" stroke="var(--ink)" stroke-width="2"/>`
-      + `<text x="16" y="${height - 23}">2 nautical miles</text>`;
+    const scale = [5, 2, 1, 0.5, 0.2, 0.1, 0.05].find(miles => miles * unit() < 170) || 0.05;
+    return names + `<path d="M16 ${height - 16}h${unit() * scale}" stroke="var(--ink)" stroke-width="2"/>`
+      + `<text x="16" y="${height - 23}">${scale} nautical mile${scale === 1 ? "" : "s"}</text>`;
   }
 
   function draw() {
@@ -227,18 +229,21 @@ function createPlayer(root) {
     lane.className = "lane" + (flagged ? " flagged" : "");
     value.className = "value" + (flagged ? " flagged" : "");
     lane.querySelector("i").style.width = judged ? part(t.speed) : "0";
-    lane.querySelector("u").hidden = !t;
+    lane.querySelector("u").hidden = !t || t.reported === null;
     if (t) lane.querySelector("u").style.left = part(t.reported);
     value.textContent = judged ? t.shown + " kn" : t && t.verdict === "not judged" ? "silent" : "–";
   }
 
   // While playing: what the rule flagged so far. At the end: how that compares with the truth.
+  // Real reports have no answer key, so there the list stays what the rule flagged.
   function drawFindings(revealed) {
+    revealed = revealed && !data.real;
     const shown = revealed ? data.findings : data.events.filter(e => e.step < step);
     $("found-title").textContent = revealed ? "How the rule did" : hintOnly() && !playing ? "Your turn" : `Flags after ${step} of ${data.steps.length} reports`;
     $("totals").hidden = !revealed;
     $("totals").innerHTML = data.totals.map(([count, name]) => `<div><b>${count}</b><span>${name}</span></div>`).join("");
     $("reset").hidden = !data.own || !data.own.moved;
+    $("note").textContent = data.note;
     $("earth").hidden = !revealed; // the file holds the answers
     $("empty").hidden = revealed || shown.length > 0;
     $("empty").textContent = hintOnly() ? "Drag a ship on the map, or select one and click where its report should be." : step ? "Nothing flagged so far." : "Flagged reports will be listed here.";
@@ -339,7 +344,7 @@ function createPlayer(root) {
     if (hold > 0) hold -= passed;
     else {
       const next = data.steps[step];
-      time += passed * SECONDS_PER_SECOND;
+      time += passed * data.pace;
       if (!next) { playing = false; finished = true; draw(); return; }
       if (next.time <= time) { time = next.time; step++; hold = HOLD[next.verdict]; draw(); }
       else drawShips();
@@ -367,8 +372,9 @@ function createPlayer(root) {
     $("list").querySelectorAll("button").forEach(b => { b.onclick = () => player.choose(b.dataset.key, data.limit); });
     $("about").textContent = data.menu.find(s => s.key === data.scenario).about;
     $("knots").textContent = data.limit + " knots";
-    $("less").disabled = data.limit <= data.limits[0];
-    $("more").disabled = data.limit >= data.limits[1];
+    $("less").hidden = $("more").hidden = !data.limits; // only a simulation can try another limit
+    $("less").disabled = data.limits && data.limit <= data.limits[0];
+    $("more").disabled = data.limits && data.limit >= data.limits[1];
     $("limit-note").textContent = data.limit_note;
     $("speeds").innerHTML = data.ships.map(s => `<span>${s.kind}</span><div class="lane" id="lane-${s.ref}"><i></i><u></u><s></s></div>`
       + `<span class="value" id="value-${s.ref}"></span>`).join("") + `<span></span><span class="axis">limit ${data.limit} knots</span><span></span>`;

@@ -138,6 +138,12 @@ def to_degrees(x: float, y: float) -> tuple[float, float]:
     return round(MIDDLE_LATITUDE + y / 60, 5), round(MIDDLE_LONGITUDE + x / 60 / shrink, 5)
 
 
+def to_map(latitude, longitude):
+    """The reverse of to_degrees, for numbers or for whole columns: x and y in nautical miles."""
+    shrink = math.cos(math.radians(MIDDLE_LATITUDE))
+    return (longitude - MIDDLE_LONGITUDE) * 60 * shrink, (latitude - MIDDLE_LATITUDE) * 60
+
+
 def make_reports(scenario: Scenario) -> pd.DataFrame:
     """Every report the ships send, in the common record, plus the answer key.
 
