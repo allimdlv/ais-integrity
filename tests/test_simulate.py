@@ -1,6 +1,7 @@
 """Tests for the simulation. Every ship is made up, and the real speed rule does the testing."""
 
 import json
+import xml.etree.ElementTree as ET
 from dataclasses import replace
 
 import pytest
@@ -10,6 +11,7 @@ from helpers import CONFIG
 from ais_integrity.app import rules, simulation
 from ais_integrity.settings import load_settings
 from ais_integrity.simulate import SCENARIOS, Fault, make_reports, run_scenario
+from ais_integrity.simulate.earth import to_kml
 from ais_integrity.simulate.run import CAUGHT, FALSE_ALARM, MISSED, describe
 from ais_integrity.simulate.scenarios import FLEET, LENGTH_S, TANKER, Scenario, place_at
 
@@ -129,3 +131,31 @@ def test_a_choice_from_the_browser_is_checked(monkeypatch, choice, expected):
     monkeypatch.setattr(simulation.st, "session_state", state)
     simulation._changed()
     assert state.get("simulation") == expected
+
+
+KML = "{http://www.opengis.net/kml/2.2}"
+
+
+@pytest.mark.parametrize("key", SCENARIOS)
+def test_the_google_earth_file_shows_every_report_where_it_was(key):
+    run = run_scenario(SCENARIOS[key], 45, 10)
+    marks = list(ET.fromstring(to_kml(SCENARIOS[key], run, 45)).iter(f"{KML}Placemark"))
+    points = {(mark.find(f"{KML}styleUrl").text, mark.find(f"{KML}Point/{KML}coordinates").text)
+              for mark in marks if mark.find(f"{KML}Point") is not None}
+    for step in run.steps.itertuples():
+        style = "#flagged" if step.verdict == "flagged" else "#passed"
+        assert (style, f"{step.longitude:.5f},{step.latitude:.5f}") in points  # longitude first
+    moved = sum((step.x, step.y) != (step.true_x, step.true_y) for step in run.steps.itertuples())
+    assert sum(mark.find(f"{KML}styleUrl").text == "#truth" for mark in marks) == 2 * moved
+
+
+def test_the_google_earth_file_says_the_ships_are_made_up():
+    text = to_kml(SCENARIOS["harbor"], run_scenario(SCENARIOS["harbor"], 45, 10), 45)
+    assert "Busy harbor (made-up ships)" in text and "No real ship is shown" in text
+
+
+def test_only_the_simple_map_works_offline_and_it_comes_first():
+    simple, *online = simulation.player_data(SCENARIOS["harbor"], SETTINGS)["backgrounds"]
+    assert "url" not in simple
+    for background in online:
+        assert background["url"].startswith("https://") and ".gov/" in background["url"]
