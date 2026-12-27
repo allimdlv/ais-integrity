@@ -63,9 +63,9 @@ any coast guard, academy, government or employer.
 
 ### How I work
 
-I set the goals, scope and test plan, and I review each change before merging it. The code and this
-page are written with Claude, an AI coding assistant. My rule is that nothing stays in the project
-unless I can explain it. The detection itself is a plain rule, not AI.
+I set the goals, scope and test plan. The code and this page are written with Claude, an AI coding
+assistant. I review the code and make sure I can explain it before I publish. The detection itself is
+a plain rule, not AI.
 
 ## How it works
 
