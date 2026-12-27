@@ -23,7 +23,8 @@ SHORTEST_GAP_S = 1
 
 # Listed with every flag, in no order of likelihood. The rule can't tell them apart.
 POSSIBLE_CAUSES = ("data fault, such as a wrong time or position", "GPS interference",
-                   "two ships sharing one ID", "falsification")
+                   "two ships sharing one ID", "vessel carried over land, such as on a trailer",
+                   "falsification")
 
 # WGS 84 is the model of the Earth's shape that GPS uses.
 _EARTH = Geod(ellps="WGS84")
