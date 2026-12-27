@@ -10,6 +10,7 @@ from ais_integrity.app import drawings
 from ais_integrity.app.shared import READING_WIDTH
 from ais_integrity.settings import Settings
 from ais_integrity.simulate import SCENARIOS
+from ais_integrity.simulate.scenarios import OWN
 
 
 def page(settings: Settings, simulate: Callable[[str], None], has_day: bool) -> None:
@@ -23,6 +24,8 @@ def page(settings: Settings, simulate: Callable[[str], None], has_day: bool) -> 
                  "and what it flags by mistake.")
         if st.button("Run a busy harbor", type="primary", key="start"):
             simulate("harbor")
+        if st.button("Fake a position yourself", key="fake"):
+            simulate(OWN)
     picture.html(drawings.big_jump(settings))
 
     st.subheader("Choose a simulation")

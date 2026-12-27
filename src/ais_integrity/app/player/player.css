@@ -65,6 +65,14 @@ button:disabled { opacity: .35; cursor: default; }
 #backgrounds [aria-pressed="true"] { background: var(--ink); color: #fff; }
 #backgrounds button:focus-visible { outline-offset: -4px; }
 
+/* Faking a position. Only the handles take touches, so a phone can still scroll over the map. */
+#handles button { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px;
+  border: 2px dashed var(--blue); border-radius: 50%; background: none;
+  cursor: grab; touch-action: none; }
+#handles button:hover, #handles button[aria-pressed="true"] { border-style: solid; }
+#handles button:active { cursor: grabbing; }
+#map.aerial #handles button { border-color: #fff; }
+
 /* Playing */
 #bar { display: flex; align-items: center; gap: 6px; padding: 10px 16px;
   border-bottom: 1px solid var(--line); }
@@ -117,9 +125,9 @@ button:disabled { opacity: .35; cursor: default; }
 #findings [aria-current] { background: var(--wash); }
 #findings b { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
 #findings em { flex: none; font-style: normal; }
-#earth { width: 100%; min-height: 44px; margin-top: 8px; border: 1px solid var(--edge);
+#earth, #reset { width: 100%; min-height: 44px; margin-top: 8px; border: 1px solid var(--edge);
   border-radius: 8px; }
-#earth:hover { background: var(--rail); }
+#earth:hover, #reset:hover { background: var(--rail); }
 #findings em.wrong { color: var(--flag); }
 #findings span { display: block; font-size: 14px; color: var(--soft); }
 

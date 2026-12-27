@@ -13,7 +13,7 @@ from ais_integrity.settings import load_settings
 from ais_integrity.simulate import SCENARIOS, Fault, make_reports, run_scenario
 from ais_integrity.simulate.earth import to_kml
 from ais_integrity.simulate.run import CAUGHT, FALSE_ALARM, MISSED, describe
-from ais_integrity.simulate.scenarios import FLEET, LENGTH_S, TANKER, Scenario, place_at
+from ais_integrity.simulate.scenarios import FLEET, LENGTH_S, OWN_REPORT, TANKER, Scenario, fake_position, place_at
 
 SETTINGS = load_settings(CONFIG)
 
@@ -26,7 +26,7 @@ def results(key, limit=45):
     ("harbor", [CAUGHT, CAUGHT, MISSED, MISSED, FALSE_ALARM]), ("big-jump", [CAUGHT]),
     ("small-jump", [MISSED]), ("drift", [MISSED]), ("same-second", [CAUGHT]),
     ("silence", [MISSED]), ("backwards", [MISSED]), ("stuck", [MISSED]), ("clock", [CAUGHT]),
-    ("fast-boat", [FALSE_ALARM])])
+    ("fast-boat", [FALSE_ALARM]), ("own", [])])
 def test_each_simulation_ends_as_its_page_says(key, expected):
     assert results(key) == expected
 
@@ -130,7 +130,7 @@ def test_a_choice_from_the_browser_is_checked(monkeypatch, choice, expected):
     state = {"player": {"choice": choice}}
     monkeypatch.setattr(simulation.st, "session_state", state)
     simulation._changed()
-    assert state.get("simulation") == expected
+    assert state.get("simulation") == (expected and {**expected, "faked": None})
 
 
 KML = "{http://www.opengis.net/kml/2.2}"
@@ -159,3 +159,49 @@ def test_only_the_simple_map_works_offline_and_it_comes_first():
     assert "url" not in simple
     for background in online:
         assert background["url"].startswith("https://") and ".gov/" in background["url"]
+
+
+def true_place(ref):
+    reports = make_reports(SCENARIOS["own"]).query("ship_id == @ref")
+    return reports.iloc[OWN_REPORT][["true_x", "true_y"]]
+
+
+@pytest.mark.parametrize("east, north, expected", [
+    (0.3, 0.2, MISSED), (3, 2, CAUGHT), (0, -4, CAUGHT)])
+def test_a_faked_position_is_moved_where_the_reader_put_it_and_tested(east, north, expected):
+    x, y = true_place(TANKER.ref)
+    faked = fake_position(TANKER.ref, x + east, y + north)
+    steps = run_scenario(faked, 45, 10).steps
+    moved = steps[(steps["x"] != steps["true_x"]) | (steps["y"] != steps["true_y"])]
+    assert len(moved) == 1 and moved["ship_id"].item() == TANKER.ref
+    assert (moved["x"].item(), moved["y"].item()) == pytest.approx((x + east, y + north), abs=0.01)
+    assert [f.result for f in run_scenario(faked, 45, 10).findings] == [expected]
+    own = simulation.player_data(faked, SETTINGS)["own"]
+    assert own["moved"] == TANKER.ref and own["reports"][TANKER.ref]["step"] == moved.index.item()
+
+
+def test_a_position_put_back_is_no_longer_fake():
+    assert fake_position(TANKER.ref, *true_place(TANKER.ref)).faults == ()
+
+
+@pytest.mark.parametrize("fake", [
+    {"ship": "nobody", "x": 0, "y": 0}, {"ship": TANKER.ref, "x": 99, "y": 0},
+    {"ship": TANKER.ref, "x": "nan", "y": 0}, {"ship": TANKER.ref, "x": 0, "y": float("inf")},
+    {"ship": TANKER.ref, "x": None, "y": 0}, {"ship": TANKER.ref}, {"ship": [], "x": 0, "y": 0},
+    "text", 7])
+def test_a_fake_that_makes_no_sense_is_ignored(monkeypatch, fake):
+    choice = {"scenario": "own", "limit": 45, "fake": fake}
+    state = {"player": {"choice": choice}}
+    monkeypatch.setattr(simulation.st, "session_state", state)
+    simulation._changed()
+    assert state["simulation"]["faked"] is None
+
+
+def test_a_fake_only_counts_in_the_readers_own_simulation(monkeypatch):
+    x, y = true_place(TANKER.ref)
+    fake = {"ship": TANKER.ref, "x": x + 3, "y": y}
+    for key, kept in (("own", True), ("harbor", False)):
+        state = {"player": {"choice": {"scenario": key, "limit": 45, "fake": fake}}}
+        monkeypatch.setattr(simulation.st, "session_state", state)
+        simulation._changed()
+        assert (state["simulation"]["faked"] is not None) == kept
