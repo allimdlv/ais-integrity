@@ -37,9 +37,9 @@ event and report both counts.
 **Also in version 1:** planted fake jumps with an answer key and a fixed random seed, a
 scorecard, a map of real and altered tracks, and alerts exported as JSON Lines, CSV and GeoJSON.
 
-**Not in version 1:** live data, machine learning, satellite images, user accounts, cloud
-hosting, naming suspicious ships, identity checks, or anything that transmits. New ideas go on
-the version 2 list, not into the code.
+**Not in version 1:** live data, machine learning, satellite images as evidence (an aerial photo
+may be a map background), user accounts, cloud hosting, naming suspicious ships, identity checks,
+or anything that transmits. New ideas go on the version 2 list, not into the code.
 
 **MITRE ATT&CK for ICS:** T1692.002 and T0832, worded "possible technique if malicious". The
 mapping is an analogy. T0856 is retired; don't use it.
