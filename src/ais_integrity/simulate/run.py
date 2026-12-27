@@ -35,8 +35,13 @@ class Run:
         return sum(finding.result == result for finding in self.findings)
 
 
-def run_scenario(scenario: Scenario, speed_limit_kn: float, longest_gap_minutes: float) -> Run:
-    reports = make_reports(scenario)
+def check_in_order(reports: pd.DataFrame, speed_limit_kn: float,
+                  longest_gap_minutes: float) -> pd.DataFrame:
+    """Every report in the order it was sent, with what the real rule says about it.
+
+    `verdict` is first, passes, flagged or not judged. It is about the pair that a report makes
+    with the same ship's report before it.
+    """
     pairs = measure_pairs(reports[COMMON_COLUMNS], longest_gap_minutes)
     flags = flag_pairs(pairs, speed_limit_kn)
 
@@ -49,6 +54,12 @@ def run_scenario(scenario: Scenario, speed_limit_kn: float, longest_gap_minutes:
     steps.loc[steps["event"].notna(), "verdict"] = "flagged"
     steps.loc[steps["source_row_start"].isna(), "verdict"] = "first"
     steps.loc[steps["judged"].eq(False), "verdict"] = "not judged"
+    return steps
+
+
+def run_scenario(scenario: Scenario, speed_limit_kn: float, longest_gap_minutes: float) -> Run:
+    reports = make_reports(scenario)
+    steps = check_in_order(reports, speed_limit_kn, longest_gap_minutes)
     # The faults in either report of the pair.
     by_row = reports.set_index("source_row")["faults"]
     steps["pair_faults"] = [

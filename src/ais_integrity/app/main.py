@@ -16,7 +16,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ais_integrity.app import anomalies, home, rules, scorecard, ship_tracks, simulation
+from ais_integrity.app import anomalies, home, replay, rules, scorecard, ship_tracks, simulation
 from ais_integrity.app.data import ScreenDay, Source, load_day
 from ais_integrity.app.shared import STYLE
 from ais_integrity.loaders import LoadError
@@ -56,6 +56,8 @@ def show(path: Path | None = None, config: Path = Path("config.yaml"),
 
 def _day_pages(path: Path, settings: Settings, data: Path) -> list:
     return [
+        st.Page(lambda: day_page(path, settings, data, lambda _, day: replay.page(day)),
+                title="Replay", url_path="replay"),
         st.Page(lambda: day_page(path, settings, data, lambda _, day: anomalies.page(day)),
                 title="Position anomalies", url_path="anomalies"),
         st.Page(lambda: day_page(path, settings, data, lambda _, day: ship_tracks.page(day)),

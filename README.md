@@ -281,7 +281,9 @@ The map can also show an aerial photo or a nautical chart. Both need internet, a
 government only when you pick them. The chart is not for navigation. **Save for Google Earth** gives
 you the finished simulation as a KML file, which Google Earth and ArcGIS can open.
 
-The other screens are under **Real data**. **Position anomalies** shows each event, why it was flagged and what else could explain it. **Ship
+The other screens are under **Real data**. **Replay** plays back each flagged event with the ship's
+real reports, 10 minutes either way. Real reports have no answer key, so it never says whether a flag
+was right. **Position anomalies** shows each event, why it was flagged and what else could explain it. **Ship
 tracks** shows every ship's reports for the day. **Scorecard** shows what was caught and missed, and
 lets you look at each planted jump.
 

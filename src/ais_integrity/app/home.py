@@ -46,8 +46,8 @@ def page(settings: Settings, simulate: Callable[[str], None], has_day: bool) -> 
     st.divider()
     st.subheader("Real ship data")
     if has_day:
-        st.write("One day of real reports is open. Find its position anomalies, ship tracks and "
-                 "scorecard under **Real data** in the menu.")
+        st.write("One day of real reports is open. Replay what the rule flagged, or see the ship "
+                 "tracks and the scorecard, under **Real data** in the menu.")
     else:
         st.write("To test one real day, close this and start the app with a NOAA file:")
         st.code("ais-app data/noaa/ais-2025-06-11.csv.zst", language=None)
