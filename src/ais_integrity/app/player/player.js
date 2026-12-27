@@ -21,7 +21,7 @@ const players = new WeakMap();
 export default function ({ data, parentElement, setStateValue }) {
   let player = players.get(parentElement);
   if (!player) players.set(parentElement, player = createPlayer(parentElement));
-  player.choose = (scenario, limit) => setStateValue("choice", { scenario, limit });
+  player.choose = (scenario, limit, fake = null) => setStateValue("choice", { scenario, limit, fake, at: Date.now() }); // `at`: never equal, so always sent
   player.show(data);
   return () => { player.remove(); players.delete(parentElement); };
 }
@@ -31,11 +31,16 @@ function createPlayer(root) {
   const map = $("map");
   let data, step = 0, time = 0, playing = false, finished = false, chosen = null;
   let rate = 1, hold = 0, last = 0, width = 0, height = 0, labels = {};
+  let selected = null, drag = null, sending = 0; // the report being moved: { ref, x, y }
 
   // --- From nautical miles to pixels ---------------------------------------------------------
   const unit = () => Math.min(width / VIEW.width, height / VIEW.height);
   const X = x => width / 2 + (x - VIEW.x) * unit();
   const Y = y => height / 2 - (y - VIEW.y) * unit();
+  const spot = event => { // the reverse, for a click or a touch
+    const box = map.getBoundingClientRect();
+    return { x: VIEW.x + (event.clientX - box.left - width / 2) / unit(), y: VIEW.y - (event.clientY - box.top - height / 2) / unit() };
+  };
   const place = p => [X(p.x), Y(p.y)];
 
   const clock = seconds => new Date(data.start + seconds * 1000).toISOString().slice(11, 19);
@@ -121,7 +126,11 @@ function createPlayer(root) {
       key += `<path d="M${a}L${b}" stroke="var(--key, var(--ink))" stroke-dasharray="2 5"/>`
         + `<rect x="${a[0] - 4}" y="${a[1] - 4}" width="8" height="8" fill="#fff" stroke="var(--ink)" stroke-width="1.5"/>`;
     }
-    if (now) {
+    if (drag) {
+      const a = place(data.own.reports[drag.ref]), b = place(drag);
+      busy.push(b);
+      key += `<path d="M${a}L${b}" stroke="var(--key, var(--ink))" stroke-dasharray="2 5"/>` + ring(b, 7, "var(--blue)", "#fff");
+    } else if (now) {
       const flagged = now.verdict === "flagged", color = flagged ? "var(--flag)" : "var(--blue)";
       if (flagged) key += ring(place(now.from), 5, color, "#fff");
       key += ring(place(now), flagged ? 7 : 4, color, "#fff");
@@ -130,6 +139,7 @@ function createPlayer(root) {
     $("chart").innerHTML = `${namesAndScale()}<g>${lines}${flags}${key}</g><g id="ships"></g>`;
     drawShips();
     drawPanels(tested, now);
+    drawHandles();
   }
 
   // Put each ship's name on the side where it covers the least.
@@ -137,7 +147,7 @@ function createPlayer(root) {
     const spots = data.ships.map(s => place(position(s, time)));
     busy.push(...spots);
     data.ships.forEach((s, i) => {
-      const [x, y] = spots[i], wide = s.kind.length * 7, gap = s.size + 8;
+      const [x, y] = spots[i], wide = s.kind.length * 7, gap = data.own ? 30 : s.size + 8; // clear of the handle
       const cost = ([dx, dy, anchor]) => {
         const left = x + dx - (anchor === "middle" ? wide / 2 : anchor === "end" ? wide : 0), top = y + dy - 12;
         const covered = busy.filter(p => p[0] > left - 8 && p[0] < left + wide + 8 && p[1] > top - 8 && p[1] < top + 24);
@@ -163,6 +173,24 @@ function createPlayer(root) {
     $("clock").textContent = clock(time);
   }
 
+  function drawHandles() {
+    $("handles").hidden = !data.own || playing;
+    if (!data.own || playing) return;
+    for (const handle of $("handles").children) {
+      const [x, y] = place(handleSpot(handle.dataset.ship));
+      handle.style.left = x + "px";
+      handle.style.top = y + "px";
+      handle.setAttribute("aria-pressed", handle.dataset.ship === (drag ? drag.ref : selected));
+    }
+  }
+
+  // A ship's handle is on the ship, or on its moved report once that is on the map.
+  function handleSpot(ref) {
+    if (drag && drag.ref === ref) return drag;
+    const report = data.own.reports[ref].step;
+    return data.own.moved === ref && step > report ? data.steps[report] : position(ship(ref), time);
+  }
+
   function drawPanels(tested, now) {
     const count = data.steps.length, atEnd = step === count, revealed = finished && !playing;
     const action = playing ? "Pause" : atEnd ? "Run again" : "Run";
@@ -178,9 +206,13 @@ function createPlayer(root) {
     $("marks").innerHTML = data.events.filter(e => revealed || e.step < step)
       .map(e => `<i style="left:${(e.step + 1) / count * 100}%"></i>`).join("");
 
+    const hint = data.own && !data.own.moved && !playing && !revealed;
     const summary = revealed && atEnd && chosen === null;
     $("working").className = now && !summary ? now.verdict : "";
-    $("working").textContent = summary ? "All reports tested" : now ? `${ship(now.ship).kind}: ${now.working}`
+    // On a phone, the results are below the screen, so say it here too.
+    const verdict = data.own?.moved && revealed && chosen === 0 ? data.findings[0].result + ". " : "";
+    if (drag || hint) $("working").className = "";
+    $("working").textContent = drag ? movedBy() : hint ? selected ? `${ship(selected).kind}: click where its report should be` : "Drag a ship to fake its position" : summary ? "All reports tested" : now ? `${verdict}${ship(now.ship).kind}: ${now.working}`
       : "Press play to test each report";
 
     const latest = Object.fromEntries(tested.map(t => [t.ship, t]));
@@ -203,12 +235,13 @@ function createPlayer(root) {
   // While playing: what the rule flagged so far. At the end: how that compares with the truth.
   function drawFindings(revealed) {
     const shown = revealed ? data.findings : data.events.filter(e => e.step < step);
-    $("found-title").textContent = revealed ? "How the rule did" : `Flags after ${step} of ${data.steps.length} reports`;
+    $("found-title").textContent = revealed ? "How the rule did" : hintOnly() && !playing ? "Your turn" : `Flags after ${step} of ${data.steps.length} reports`;
     $("totals").hidden = !revealed;
     $("totals").innerHTML = data.totals.map(([count, name]) => `<div><b>${count}</b><span>${name}</span></div>`).join("");
+    $("reset").hidden = !data.own || !data.own.moved;
     $("earth").hidden = !revealed; // the file holds the answers
     $("empty").hidden = revealed || shown.length > 0;
-    $("empty").textContent = step ? "Nothing flagged so far." : "Flagged reports will be listed here.";
+    $("empty").textContent = hintOnly() ? "Drag a ship on the map, or select one and click where its report should be." : step ? "Nothing flagged so far." : "Flagged reports will be listed here.";
     $("findings").innerHTML = shown.map((f, i) =>
       `<li><button data-item="${i}"${chosen === i ? " aria-current='true'" : ""}><b>${f.title}`
       + (f.result ? `<em class="${f.result === "Caught" ? "" : "wrong"}">${f.result}</em>` : "")
@@ -218,8 +251,67 @@ function createPlayer(root) {
     });
   }
 
+  // --- Faking a position ----------------------------------------------------------------------
+  const hintOnly = () => data.own && !data.own.moved;
+  const movedBy = () => {
+    const from = data.own.reports[drag.ref];
+    return `${ship(drag.ref).kind}: moved ${Math.hypot(drag.x - from.x, drag.y - from.y).toFixed(2)} nm`;
+  };
+
+  // Hold one report of a ship, and go to the moment it was sent.
+  function moveTo(ref, x, y) {
+    const reach = data.own.reach, within = value => Math.max(-reach, Math.min(reach, value));
+    clearTimeout(sending);
+    playing = finished = false; chosen = null;
+    drag = { ref, x: within(x), y: within(y) };
+    step = data.own.reports[ref].step;
+    time = data.steps[step].time;
+    draw();
+  }
+
+  // Python makes the fake report and tests it. The answer comes back through show().
+  function letGo(wait = 0) {
+    clearTimeout(sending);
+    sending = setTimeout(() => player.choose(data.scenario, data.limit, { ship: drag.ref, x: drag.x, y: drag.y }), wait);
+  }
+
+  function addHandles() {
+    $("handles").innerHTML = !data.own ? "" : data.ships.map(s =>
+      `<button data-ship="${s.ref}" aria-label="Move the ${s.kind.toLowerCase()}'s report. Drag it, or use the arrow keys."></button>`).join("");
+    for (const handle of $("handles").children) {
+      const ref = handle.dataset.ship;
+      let grabbed = null;
+      handle.onpointerdown = e => {
+        if (e.button) return;
+        handle.setPointerCapture(e.pointerId);
+        grabbed = { at: spot(e), from: handleSpot(ref), moved: false };
+      };
+      handle.onpointermove = e => {
+        if (!grabbed) return;
+        const at = spot(e), east = at.x - grabbed.at.x, north = at.y - grabbed.at.y;
+        if (!grabbed.moved && Math.hypot(east, north) * unit() < 4) return; // a tap, not a drag
+        grabbed.moved = true;
+        moveTo(ref, grabbed.from.x + east, grabbed.from.y + north);
+      };
+      handle.onpointerup = handle.onpointercancel = () => {
+        if (grabbed && grabbed.moved) letGo();
+        else if (grabbed) { selected = ref; draw(); handle.focus({ preventScroll: true }); }
+        grabbed = null;
+      };
+      handle.onkeydown = e => {
+        const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+        if (!way) return;
+        e.preventDefault(); e.stopPropagation();
+        const from = handleSpot(ref), by = e.shiftKey ? 0.5 : 0.1; // nautical miles
+        moveTo(ref, from.x + way[0] * by, from.y + way[1] * by);
+        letGo(400); // once the keys rest
+      };
+    }
+  }
+
   // --- Playing --------------------------------------------------------------------------------
   function goTo(newStep, item = null) {
+    if (drag) return; // waiting for Python
     playing = false;
     step = Math.max(0, Math.min(data.steps.length, newStep));
     time = step ? data.steps[step - 1].time : 0;
@@ -229,6 +321,7 @@ function createPlayer(root) {
   }
 
   function run() {
+    if (drag) return;
     if (playing) playing = false;
     else {
       if (step === data.steps.length) step = time = 0;
@@ -256,9 +349,13 @@ function createPlayer(root) {
 
   // --- Setting up -----------------------------------------------------------------------------
   function show(newData) {
-    const changed = !data || data.scenario !== newData.scenario || data.limit !== newData.limit;
+    const other = !data || data.scenario !== newData.scenario;
+    const changed = other || drag || data.limit !== newData.limit || Boolean(data.own?.moved) !== Boolean(newData.own?.moved);
     data = newData;
     if (!changed && !data.play) return;
+    clearTimeout(sending);
+    drag = null;
+    if (other) { selected = null; addHandles(); }
     step = time = 0; playing = finished = false; chosen = null; labels = {};
 
     const groups = [...new Set(data.menu.map(s => s.group))], of = g => data.menu.filter(s => s.group === g);
@@ -277,6 +374,12 @@ function createPlayer(root) {
       + `<span class="value" id="value-${s.ref}"></span>`).join("") + `<span></span><span class="axis">limit ${data.limit} knots</span><span></span>`;
     drawCoast();
     drawTiles();
+    if (data.own) {
+      // Show the answer at once. Without a fake, wait at the first report that can be moved.
+      selected = data.own.moved;
+      if (selected) { finished = true; return goTo(data.findings[0].step + 1, 0); }
+      return goTo(Math.min(...Object.values(data.own.reports).map(report => report.step)));
+    }
     draw();
     if (data.play) run();
   }
@@ -302,8 +405,20 @@ function createPlayer(root) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   };
-  $("less").onclick = () => player.choose(data.scenario, Math.max(data.limits[0], data.limit - 5));
-  $("more").onclick = () => player.choose(data.scenario, Math.min(data.limits[1], data.limit + 5));
+  const setLimit = limit => {
+    const ref = data.own?.moved, report = ref && data.steps[data.own.reports[ref].step];
+    player.choose(data.scenario, Math.max(data.limits[0], Math.min(data.limits[1], limit)), ref ? { ship: ref, x: report.x, y: report.y } : null);
+  };
+  $("less").onclick = () => setLimit(data.limit - 5);
+  $("more").onclick = () => setLimit(data.limit + 5);
+  $("reset").onclick = () => player.choose(data.scenario, data.limit);
+  // Without dragging: select a ship, then click the place for its report.
+  $("chart").onclick = e => {
+    if (!data.own || !selected || playing || drag) return;
+    const at = spot(e);
+    moveTo(selected, at.x, at.y);
+    letGo();
+  };
 
   function onKey(e) {
     const target = e.composedPath()[0], typing = target.closest?.("input, select, textarea, [contenteditable]");

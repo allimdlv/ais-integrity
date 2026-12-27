@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pandas as pd
 
@@ -59,7 +59,13 @@ SPRINTER = Ship("ship-0105", "Fast boat", 56, 8, ((-2.9, 1.2), (0.0, 1.3)))
 RACER = Ship("ship-0105", "Fast boat", 56, 8, (
     (-6.8, -0.5), (-3.4, -0.2), (-1.0, 1.1), (0.8, 2.0), (1.4, 3.6), (0.7, 5.4)))
 
+OWN = "own"  # the scenario that starts without a fault, for the reader to add one
+OWN_REPORT = 5  # the report of each ship that the reader can move
+REACH_NM = 10  # how far from the middle of the map it can be moved
+
 SCENARIOS = {s.key: s for s in (
+    Scenario(OWN, "Fake a position", "Your turn",
+             "Drag a ship to fake one of its reports. Does the rule notice?", FLEET),
     Scenario("harbor", "Busy harbor", "Mixed",
              "Four faults, and one ship that only looks wrong. What gets through?",
              (*FLEET, SPRINTER), (
@@ -92,6 +98,25 @@ SCENARIOS = {s.key: s for s in (
     Scenario("fast-boat", "Fast boat", "Nothing wrong",
              "A boat that really does 56 knots.", (*FLEET, RACER)),
 )}
+
+
+def fake_position(ref: str, x: float, y: float) -> Scenario:
+    """The reader's own scenario: one report of one ship, moved to x, y.
+
+    Raises ValueError if there is no such ship or the place is off the map.
+    """
+    own = SCENARIOS[OWN]
+    if ref not in {ship.ref for ship in own.ships}:
+        raise ValueError(f"unknown ship: {ref}")
+    if not (abs(x) <= REACH_NM and abs(y) <= REACH_NM):  # also refuses "not a number"
+        raise ValueError(f"off the map: {x}, {y}")
+    report = make_reports(own).query("ship_id == @ref").iloc[OWN_REPORT]
+    east, north = x - report["true_x"], y - report["true_y"]
+    distance = round(math.hypot(east, north), 2)
+    if not distance:
+        return own  # put back where it was
+    direction = math.degrees(math.atan2(east, north))
+    return replace(own, faults=(Fault("jump", ref, OWN_REPORT, distance, direction),))
 
 
 def place_at(ship: Ship, seconds: float) -> tuple[float, float, float, bool]:

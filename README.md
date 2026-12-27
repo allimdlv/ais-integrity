@@ -274,6 +274,9 @@ ais-app data/noaa/ais-2025-06-11.csv.zst    # the simulation and one real day
 each report being tested. At the end it shows what was caught, missed and wrongly flagged. **Rules**
 explains the rule and the marks on the map.
 
+In **Fake a position**, you drag a ship to move one of its reports, and see at once whether the rule
+notices. You can also select a ship and click the new place, or use the arrow keys.
+
 The map can also show an aerial photo or a nautical chart. Both need internet, and load from the US
 government only when you pick them. The chart is not for navigation. **Save for Google Earth** gives
 you the finished simulation as a KML file, which Google Earth and ArcGIS can open.

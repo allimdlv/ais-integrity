@@ -14,7 +14,8 @@ from ais_integrity.settings import Settings
 from ais_integrity.simulate import SCENARIOS, Run, Scenario, run_scenario
 from ais_integrity.simulate.earth import to_kml
 from ais_integrity.simulate.run import CAUGHT, FALSE_ALARM, MISSED
-from ais_integrity.simulate.scenarios import (LENGTH_S, MIDDLE_LATITUDE, MIDDLE_LONGITUDE, START,
+from ais_integrity.simulate.scenarios import (LENGTH_S, MIDDLE_LATITUDE, MIDDLE_LONGITUDE, OWN,
+                                              OWN_REPORT, REACH_NM, START, fake_position,
                                               place_at)
 
 PLAYER = Path(__file__).with_name("player")
@@ -45,15 +46,19 @@ _player = st.components.v2.component(
     js=(PLAYER / "player.js").read_text(encoding="utf-8"))
 
 
-def choose(scenario: str, limit: float | None = None) -> None:
-    """Remember what to simulate. Without a limit, the one in the settings file is used."""
-    st.session_state["simulation"] = {"scenario": scenario, "limit": limit}
+def choose(scenario: str, limit: float | None = None, faked: Scenario | None = None) -> None:
+    """Remember what to simulate. Without a limit, the one in the settings file is used.
+
+    `faked` is the reader's own version of the scenario, with the position they faked.
+    """
+    st.session_state["simulation"] = {"scenario": scenario, "limit": limit, "faked": faked}
 
 
 def page(settings: Settings) -> None:
     st.html(FULL_PAGE)
-    chosen = st.session_state.get("simulation", {"scenario": FIRST, "limit": None})
-    data = player_data(SCENARIOS[chosen["scenario"]], settings, chosen["limit"])
+    chosen = st.session_state.get("simulation", {"scenario": FIRST, "limit": None, "faked": None})
+    scenario = chosen["faked"] or SCENARIOS[chosen["scenario"]]
+    data = player_data(scenario, settings, chosen["limit"])
     # Set by the links on the other pages. Used once, so that coming back does not start it again.
     data["play"] = st.session_state.pop("play", False)
     _player(key="player", data=data, on_choice_change=_changed)
@@ -65,7 +70,18 @@ def _changed() -> None:
     # This comes from the browser, so check it.
     if choice and choice.get("scenario") in SCENARIOS:
         limit = min(max(float(choice["limit"]), LIMITS[0]), LIMITS[1])
-        choose(choice["scenario"], limit)
+        choose(choice["scenario"], limit, _faked(choice))
+
+
+def _faked(choice: dict) -> Scenario | None:
+    """The position the reader faked, or None if there is none or it makes no sense."""
+    fake = choice.get("fake")
+    if choice["scenario"] != OWN or not fake:
+        return None
+    try:
+        return fake_position(fake["ship"], float(fake["x"]), float(fake["y"]))
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def player_data(scenario: Scenario, settings: Settings, limit: float | None = None) -> dict:
@@ -79,8 +95,9 @@ def player_data(scenario: Scenario, settings: Settings, limit: float | None = No
     else:
         note = f"Only for this simulation. The project's limit is {own_limit:g} knots."
     counts = [run.count(result) for result in (CAUGHT, MISSED, FALSE_ALARM)]
+    own = _own(scenario, run) if scenario.key == OWN else None
     return {
-        "scenario": scenario.key, "limit": limit, "limits": LIMITS, "limit_note": note,
+        "scenario": scenario.key, "own": own, "limit": limit, "limits": LIMITS, "limit_note": note,
         "menu": [{"key": s.key, "name": s.name, "group": s.group, "about": s.about}
                  for s in SCENARIOS.values()],
         "start": START.timestamp() * 1000, "track_every": TRACK_EVERY_S, "land": land(),
@@ -104,6 +121,15 @@ def player_data(scenario: Scenario, settings: Settings, limit: float | None = No
 def land() -> list:
     """The coast in nautical miles, simplified from NOAA's public shoreline. For drawing only."""
     return json.loads((PLAYER / "bay.json").read_text(encoding="utf-8"))
+
+
+def _own(scenario: Scenario, run: Run) -> dict:
+    """What the reader can move: one report of each ship, and the one that they moved."""
+    movable = run.steps.groupby("ship_id").nth(OWN_REPORT)
+    moved = scenario.faults[0].ship if scenario.faults else None
+    return {"reach": REACH_NM, "moved": moved, "reports": {
+        step.ship_id: {"step": step.Index, "x": step.true_x, "y": step.true_y}
+        for step in movable.itertuples()}}
 
 
 def _steps(run: Run, limit: float) -> list[dict]:
