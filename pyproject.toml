@@ -37,7 +37,7 @@ ais-summary = "ais_integrity.summary:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"ais_integrity.app" = ["player/*"]
+"ais_integrity.app" = ["player/*", "brand/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

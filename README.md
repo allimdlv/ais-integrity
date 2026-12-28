@@ -1,7 +1,14 @@
-# AIS Integrity Checker
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="src/ais_integrity/app/brand/logo.svg">
+    <img src="src/ais_integrity/app/brand/logo-on-light.svg" alt="OffPlot" width="300">
+  </picture>
+</h1>
 
-I'm building a program that flags ship location reports that don't make sense, and measuring how
-often it is right, including what it misses and what it flags by mistake.
+**Flags ship positions that don't add up.**
+
+OffPlot is an AIS integrity checker. I'm building it to flag ship location reports that don't make
+sense, and measuring how often it is right, including what it misses and what it flags by mistake.
 
 > **Status: in development (week 4 of 6).** The rule, planted fakes, scorecard and exports work. **The
 > final test has not been run,** so every score below is a practice result. No flag has been checked
