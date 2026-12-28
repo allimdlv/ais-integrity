@@ -1,4 +1,4 @@
-# CLAUDE.md: AIS Integrity Checker
+# CLAUDE.md: OffPlot, an AIS integrity checker
 
 Working rules for Claude Code. Read this fully before acting in this repository.
 
@@ -7,8 +7,9 @@ wins: tell Alli and propose a fix here.
 
 ## 1. What this project is
 
-A program that flags ship location reports that don't make sense and measures how often it is
-right. It is a portfolio project designed for a cybersecurity analyst.
+OffPlot is a program that flags ship location reports that don't make sense and measures how
+often it is right. It is a portfolio project designed for a cybersecurity analyst. Alli chose the
+name and logo on 2026-12-28. The repository, package and `ais-` commands keep their names.
 
 - Ships broadcast identity, position and speed by radio through AIS (Automatic Identification
   System). Receivers generally take those reports at face value.
@@ -86,7 +87,7 @@ src/ais_integrity/
                position anomalies, ship tracks, scorecard. player/ only draws what Python worked out.
                Its simple map must work offline; the USGS and NOAA maps load only when picked.
                colors.py says what each color means: lime is chosen or being tested, pink-red is
-               flagged
+               flagged. brand/ holds the logo and the browser tab icon
 config.yaml    limits and settings (test area, longest gap, speed limit)
 tests/
 data/          never committed to GitHub

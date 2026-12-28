@@ -23,10 +23,13 @@ from ais_integrity.loaders import LoadError
 from ais_integrity.masking import MaskingError
 from ais_integrity.settings import Settings, SettingsError, load_settings
 
+BRAND = Path(__file__).with_name("brand")
+
 
 def show(path: Path | None = None, config: Path = Path("config.yaml"),
          data: Path = Path("data")) -> None:
-    st.set_page_config(page_title="AIS Integrity Checker", layout="wide")
+    st.set_page_config(page_title="OffPlot", page_icon=str(BRAND / "icon.svg"), layout="wide")
+    st.logo(str(BRAND / "logo.svg"), size="large")
     st.html(STYLE)
     try:
         settings = load_settings(config)

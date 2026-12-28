@@ -7,6 +7,7 @@ import tomllib
 import pytest
 
 from ais_integrity.app import colors, drawings, map as maps
+from ais_integrity.app.main import BRAND
 from ais_integrity.app.simulation import PLAYER, player_data
 from ais_integrity.settings import load_settings
 from ais_integrity.simulate import SCENARIOS
@@ -28,6 +29,13 @@ def test_the_colors_that_are_written_down_twice_agree():
     assert (theme["primaryColor"], theme["textColor"], theme["backgroundColor"],
             theme["secondaryBackgroundColor"]) == (
         colors.ACCENT, colors.INK, colors.PAGE, colors.PANEL)
+
+
+@pytest.mark.parametrize("name, used", [
+    ("logo.svg", {colors.INK, colors.FLAG}), ("logo-on-light.svg", {colors.PAGE, colors.FLAG}),
+    ("icon.svg", {colors.INK, colors.PAGE, colors.FLAG})])
+def test_the_logo_uses_the_app_colors_and_never_lime(name, used):
+    assert set(re.findall(r"#\w{6}", (BRAND / name).read_text("utf-8"))) == used
 
 
 def contrast(one, other):

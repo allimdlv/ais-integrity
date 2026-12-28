@@ -1,4 +1,4 @@
-# Settings for the AIS Integrity Checker. Limits live here, not in the code.
+# Settings for OffPlot. Limits live here, not in the code.
 
 # Test area: San Francisco Bay, in decimal degrees. West longitudes are negative.
 # Reports exactly on an edge are kept.
