@@ -83,8 +83,10 @@ src/ais_integrity/
   export/      JSON Lines, CSV, GeoJSON (ais-export)
   simulate/    made-up ships and faults, tested by the real rule, and saved for Google Earth
   app/         main.py starts the screens: home, simulation, rules. Under "Real data": replay,
-               position anomalies, ship tracks, scorecard. player/ only draws what Python worked out. Its
-               simple map must work offline; the USGS and NOAA maps load only when picked
+               position anomalies, ship tracks, scorecard. player/ only draws what Python worked out.
+               Its simple map must work offline; the USGS and NOAA maps load only when picked.
+               colors.py says what each color means: lime is chosen or being tested, pink-red is
+               flagged
 config.yaml    limits and settings (test area, longest gap, speed limit)
 tests/
 data/          never committed to GitHub

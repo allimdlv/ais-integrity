@@ -2,25 +2,30 @@
 
 from __future__ import annotations
 
+import json
 import math
+from functools import cache
+from pathlib import Path
+from urllib.parse import quote
 
 import pandas as pd
 import pydeck as pdk
 
+from ais_integrity.app import colors
 from ais_integrity.app.tracks import is_tiny
 from ais_integrity.rules.impossible_speed import round_speed
 from ais_integrity.settings import Area
 
-# Orange means "flagged" and nothing else, so an ordinary ship never looks suspicious.
-TRACK_BLUE = [95, 139, 176]
-NAVY = [11, 74, 122]
-FLAG_ORANGE = [185, 60, 0]
-INK = [23, 35, 46]
-WHITE = [255, 255, 255]
+TRACK, CHOSEN, FLAG, INK, WATER = map(
+    colors.rgb, (colors.SHIP, colors.ACCENT, colors.FLAG, colors.INK, colors.PAGE))
+LAND = [30, 48, 64]
 
-STREET_MAP = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
-# An empty style written out in full. With no style at all, Streamlit quietly fetches CARTO's map.
-BLANK_MAP = 'data:application/json,{"version":8,"sources":{},"layers":[]}'
+STREET_MAP = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+# Only water, written out in full. With no style at all, Streamlit quietly fetches CARTO's map.
+BLANK_MAP = "data:application/json," + quote(json.dumps({
+    "version": 8, "sources": {}, "layers": [{
+        "id": "water", "type": "background", "paint": {"background-color": colors.PAGE}}]}))
+COAST = Path(__file__).with_name("player") / "coast.json"
 
 # Approximate positions, only to help a reader find their way without a background map.
 # The last value says which end of the name touches the place, so that names stay off the water.
@@ -79,10 +84,10 @@ def track_layers(pieces: pd.DataFrame, name: str, color: list[int], opacity: flo
 
 
 def ship_layers(pieces: pd.DataFrame, chosen: pd.DataFrame) -> list[pdk.Layer]:
-    """Every piece as a thin blue line, and the chosen pieces as thick navy lines on top."""
-    layers = track_layers(pieces, "all", TRACK_BLUE, 0.5 if chosen.empty else 0.15, 2)
+    """Every piece as a thin pale blue line, and the chosen pieces as thick lime lines on top."""
+    layers = track_layers(pieces, "all", TRACK, 0.5 if chosen.empty else 0.2, 2)
     if not chosen.empty:
-        layers += track_layers(chosen, "chosen", NAVY, 1.0, 4)
+        layers += track_layers(chosen, "chosen", CHOSEN, 1.0, 4)
     return layers
 
 
@@ -103,11 +108,11 @@ def flag_layers(flags: pd.DataFrame, chosen_event: int) -> list[pdk.Layer]:
                              "tip": [*lines["tip"], *lines["tip"]]})
         layers += [
             pdk.Layer("LineLayer", lines, id=f"{name}-lines", get_source_position="start",
-                      get_target_position="end", get_color=FLAG_ORANGE,
+                      get_target_position="end", get_color=FLAG,
                       get_width=4 if is_chosen else 2, width_units="'pixels'", pickable=True),
             pdk.Layer("ScatterplotLayer", ends, id=f"{name}-rings", get_position="point",
-                      stroked=True, get_fill_color=FLAG_ORANGE if is_chosen else WHITE,
-                      get_line_color=FLAG_ORANGE, get_radius=6 if is_chosen else 4,
+                      stroked=True, get_fill_color=FLAG if is_chosen else WATER,
+                      get_line_color=FLAG, get_radius=6 if is_chosen else 4,
                       radius_units="'pixels'", get_line_width=2, line_width_units="'pixels'",
                       pickable=True),
         ]
@@ -115,22 +120,22 @@ def flag_layers(flags: pd.DataFrame, chosen_event: int) -> list[pdk.Layer]:
             label = pd.DataFrame({"text": [f"Event {chosen_event}"], "point": [
                 max(ends["point"], key=lambda point: point[1])]})  # above the northernmost ring
             layers.append(pdk.Layer("TextLayer", label, id="event-label", get_text="text",
-                                    get_position="point", get_color=FLAG_ORANGE, get_size=16,
+                                    get_position="point", get_color=FLAG, get_size=16,
                                     get_pixel_offset=[0, -24], background=True,
-                                    get_background_color=[*WHITE, 230]))
+                                    get_background_color=[*WATER, 230]))
     return layers
 
 
 def plant_layers(plant, pairs: pd.DataFrame) -> list[pdk.Layer]:
     """A planted jump: hollow square for the original, filled diamond for the planted position.
 
-    The lines lead from the planted position to the reports before and after it. Orange still means
-    flagged, so a caught jump has at least one orange line and a missed one has none.
+    The lines lead from the planted position to the reports before and after it. Pink-red still means
+    flagged, so a caught jump has at least one pink-red line and a missed one has none.
     """
     lines = pd.DataFrame({
         "start": pairs[["longitude_start", "latitude_start"]].to_numpy().tolist(),
         "end": pairs[["longitude_end", "latitude_end"]].to_numpy().tolist(),
-        "color": [FLAG_ORANGE if flagged else INK for flagged in pairs["flagged"]],
+        "color": [FLAG if flagged else INK for flagged in pairs["flagged"]],
         "tip": [f"Needs {speed:.1f} knots" if pd.notna(speed) else "Not judged: too long a gap"
                 for speed in pairs["speed_kn"]],
     })
@@ -149,20 +154,31 @@ def plant_layers(plant, pairs: pd.DataFrame) -> list[pdk.Layer]:
                   pickable=True),
         pdk.Layer("TextLayer", marks, id="plant-names", get_text="tip", get_position="point",
                   get_color=INK, get_size=14, get_pixel_offset="offset", background=True,
-                  get_background_color=[*WHITE, 230]),
+                  get_background_color=[*WATER, 230]),
     ]
+
+
+@cache
+def land_layer() -> pdk.Layer:
+    """The coast that comes with the app, simplified from NOAA's public shoreline.
+
+    It has no outline, because the file is cut into squares and their edges would show."""
+    shapes = json.loads(COAST.read_text(encoding="utf-8"))
+    return pdk.Layer("PolygonLayer", pd.DataFrame({"rings": shapes}), id="land",
+                     get_polygon="rings", get_fill_color=LAND)
 
 
 def place_layer() -> pdk.Layer:
     return pdk.Layer("TextLayer", PLACES, id="places", get_text="name", get_color=INK,
                      get_position=["longitude", "latitude"], get_size=14,
                      get_text_anchor="anchor", background=True,
-                     get_background_color=[*WHITE, 200])
+                     get_background_color=[*WATER, 200])
 
 
 def make_deck(layers: list[pdk.Layer], view: pdk.ViewState, street_map: bool = False) -> pdk.Deck:
+    # The street map has its own land.
     return pdk.Deck(
-        layers=layers, initial_view_state=view,
+        layers=layers if street_map else [land_layer(), *layers], initial_view_state=view,
         map_provider="carto" if street_map else None,
         map_style=STREET_MAP if street_map else BLANK_MAP, tooltip={"text": "{tip}"},
     )

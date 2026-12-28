@@ -41,12 +41,13 @@ def show(path: Path | None = None, config: Path = Path("config.yaml"),
         st.switch_page(simulation_page)
 
     simulation_page = st.Page(lambda: simulation.page(settings), title="Simulation",
-                              url_path="simulation")
+                              icon=":material/directions_boat:", url_path="simulation")
     pages = {"": [
         st.Page(lambda: home.page(settings, simulate, path is not None), title="Home",
-                url_path="home", default=True),
+                icon=":material/home:", url_path="home", default=True),
         simulation_page,
-        st.Page(lambda: rules.page(settings, simulate), title="Rules", url_path="rules"),
+        st.Page(lambda: rules.page(settings, simulate), title="Rules",
+                icon=":material/rule:", url_path="rules"),
     ]}
     if path is not None:
         # The day is only loaded when one of these is opened, because it can take half a minute.
@@ -57,13 +58,13 @@ def show(path: Path | None = None, config: Path = Path("config.yaml"),
 def _day_pages(path: Path, settings: Settings, data: Path) -> list:
     return [
         st.Page(lambda: day_page(path, settings, data, lambda _, day: replay.page(day)),
-                title="Replay", url_path="replay"),
+                title="Replay", icon=":material/replay:", url_path="replay"),
         st.Page(lambda: day_page(path, settings, data, lambda _, day: anomalies.page(day)),
-                title="Position anomalies", url_path="anomalies"),
+                title="Position anomalies", icon=":material/flag:", url_path="anomalies"),
         st.Page(lambda: day_page(path, settings, data, lambda _, day: ship_tracks.page(day)),
-                title="Ship tracks", url_path="tracks"),
+                title="Ship tracks", icon=":material/route:", url_path="tracks"),
         st.Page(lambda: day_page(path, settings, data, scorecard.page),
-                title="Scorecard", url_path="scorecard"),
+                title="Scorecard", icon=":material/scoreboard:", url_path="scorecard"),
     ]
 
 

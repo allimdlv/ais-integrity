@@ -39,7 +39,7 @@ def page(settings: Settings, simulate: Callable[[str], None]) -> None:
             for word, key in EXAMPLES.items():
                 label, link = st.columns([2, 3], vertical_alignment="center")
                 label.caption(word)
-                if link.button(f":blue[**{SCENARIOS[key].name}**]", type="tertiary", key=f"example-{key}"):
+                if link.button(f":primary[**{SCENARIOS[key].name}**]", type="tertiary", key=f"example-{key}"):
                     simulate(key)
         st.markdown(
             f"- Reports more than {gap:g} minutes apart are counted, but not judged.\n"

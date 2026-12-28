@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from ais_integrity.app import map as maps
+from ais_integrity.app.colors import ACCENT, INK, PAGE
 from ais_integrity.app.data import MINUTES_AROUND, ScreenDay, Source, load_score, load_verdicts
 from ais_integrity.app.shared import (cleaning_details, day_caption, picker, street_map_toggle)
 from ais_integrity.app.tracks import build_pieces
@@ -25,8 +26,8 @@ ROLES = {
     "other": "**Not one of the three test days.** Treat this as an extra look, not as a result.",
 }
 GROUPS = {"moving": "Moving ships", "still": "Still ships"}
-# Checked with a color-blindness validator. Orange is left out, because it means "flagged".
-GROUP_COLORS = {"Moving ships": "#1F6FB5", "Still ships": "#2A9D8F"}
+# One light and one dark, so that they differ without color too. The flag color is left out.
+GROUP_COLORS = {"Moving ships": ACCENT, "Still ships": "#4A8FC2"}
 
 
 def page(source: Source, day: ScreenDay) -> None:
@@ -92,11 +93,11 @@ def size_chart(by_size: pd.DataFrame) -> alt.LayerChart:
         tooltip=[alt.Tooltip("ships:N", title="Ships"),
                  alt.Tooltip("size:N", title="Nautical miles"),
                  alt.Tooltip("count:N", title="Caught")])
-    bars = base.mark_bar(cornerRadiusEnd=4, stroke="white", strokeWidth=2).encode(
+    bars = base.mark_bar(cornerRadiusEnd=4, stroke=PAGE, strokeWidth=2).encode(
         color=alt.Color("ships:N", title=None, legend=alt.Legend(orient="top", labelFontSize=14),
                         scale=alt.Scale(domain=list(GROUP_COLORS),
                                         range=list(GROUP_COLORS.values()))))
-    labels = base.mark_text(dy=-8, fontSize=12, color="#17232E").encode(
+    labels = base.mark_text(dy=-8, fontSize=12, color=INK).encode(
         text=alt.Text("share:Q", format=".0%"))
     return (bars + labels).properties(height=320).configure_axis(labelFontSize=13, titleFontSize=13)
 
@@ -176,8 +177,8 @@ def _explore(day: ScreenDay, score: DayScore) -> None:
                   *maps.plant_layers(plant, pairs)]
         st.pydeck_chart(maps.make_deck(layers, view, street_map), height=440)
         st.caption("Hollow square: where the ship really reported. Filled diamond: where the copy "
-                   "puts it. Lines to the reports before and after are orange if the rule flagged "
-                   f"them. The thick navy line is the real track, {MINUTES_AROUND} minutes either "
+                   "puts it. Lines to the reports before and after are pink-red if the rule flagged "
+                   f"them. The thick lime line is the real track, {MINUTES_AROUND} minutes either "
                    "way.")
     with right.container(border=True):
         caught = plant.outcome == CAUGHT

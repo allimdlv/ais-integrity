@@ -5,6 +5,7 @@ const RATES = [1, 2, 4];
 const HOLD = { flagged: 1.8, "not judged": 1.8, first: 0.14, passes: 0.14 }; // seconds to pause
 const PLACES = [["San Francisco", -1.3, -2.6], ["Oakland", 4.2, -1.95], ["Sausalito", -4.1, 2.3],
   ["Angel Island", -0.95, 2.5], ["Richmond", 2.6, 6.3]];
+const DOT = 4, DOT_GAP = 8, CARD = [252, 164]; // pixels
 const MAP_WIDTH = 21600; // nautical miles around the equator: 360 degrees of 60 minutes
 const PLAY = '<svg viewBox="0 0 20 20"><path d="M5.500 3v14L17 10z"/></svg>';
 const PAUSE = '<svg viewBox="0 0 20 20"><path d="M4.500 3.500h4v13h-4zM11.500 3.500h4v13h-4z"/></svg>';
@@ -55,10 +56,20 @@ function createPlayer(root) {
   const ring = (p, radius, color, fill) =>
     `<circle cx="${p[0]}" cy="${p[1]}" r="${radius}" fill="${fill}" stroke="${color}" stroke-width="2.5"/>`;
 
+  const halo = (p, radius, color) => `<circle cx="${p[0]}" cy="${p[1]}" r="${radius}" fill="${color}" opacity=".25"/>`;
+
   function drawCoast() {
     const land = data.land.map(rings => rings.map(points =>
       "M" + points.map(p => `${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join("L") + "Z").join("")).join("");
-    $("coast").innerHTML = `<path d="${land}" fill="var(--land)" fill-rule="evenodd"/>`;
+    // Land is a grid of small squares: one wherever the middle of the square is on land.
+    const shape = new Path2D(land), pen = document.createElement("canvas").getContext("2d");
+    let dots = "";
+    for (let y = DOT_GAP / 2; y < height; y += DOT_GAP) for (let x = DOT_GAP / 2; x < width; x += DOT_GAP)
+      if (pen.isPointInPath(shape, x, y, "evenodd")) dots += `M${x - DOT / 2} ${y - DOT / 2}h${DOT}v${DOT}h-${DOT}z`;
+    // The same squares again, brighter, seen only through a soft light around the ship being tested.
+    $("coast").innerHTML = `<defs><radialGradient id="glow"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`
+      + `<mask id="lit" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><circle id="light" r="190" fill="url(#glow)"/></mask></defs>`
+      + `<path d="${land}" fill="none" stroke="var(--shore)"/><path class="dots" d="${dots}"/><path class="dots near" d="${dots}" mask="url(#lit)"/>`;
   }
 
   // Lay the square tiles of a public map under the ships. Every corner goes through the same
@@ -67,7 +78,8 @@ function createPlayer(root) {
     const chosenMap = data.backgrounds.find(b => b.key === background), { url, sharper, most, less } = chosenMap;
     const [latitude, longitude] = data.middle, shrink = Math.cos(latitude * Math.PI / 180);
     map.className = background;
-    $("credit").textContent = data.who + ", " + chosenMap.credit;
+    const credit = data.who + ", " + chosenMap.credit;
+    $("credit").textContent = url ? credit + ". Loading" : credit;
     $("backgrounds").innerHTML = data.backgrounds.map(b =>
       `<button data-key="${b.key}" aria-pressed="${b.key === background}">${b.name}</button>`).join("");
     $("tiles").replaceChildren();
@@ -80,6 +92,7 @@ function createPlayer(root) {
     const left = i => Math.round(X((i / count * 360 - 180 - longitude) * 60 * shrink));
     const top = j => Math.round(Y((Math.atan(Math.sinh(Math.PI * (1 - 2 * j / count))) * 180 / Math.PI - latitude) * 60));
     const across = width / unit() / 2, down = height / unit() / 2;
+    let loaded = 0;
     const failed = () => {
       map.className = "simple"; // its colors stay readable without the photo or the chart
       $("credit").textContent = "Some of this map didn't load. It needs internet.";
@@ -89,6 +102,11 @@ function createPlayer(root) {
         const tile = new Image();
         tile.alt = ""; tile.draggable = false; tile.referrerPolicy = "no-referrer";
         tile.style.cssText = `left:${left(i)}px;top:${top(j)}px;width:${left(i + 1) - left(i)}px;height:${top(j + 1) - top(j)}px`;
+        tile.onload = () => { // the simple coast stays until every tile is there
+          if (!tile.isConnected || ++loaded < $("tiles").children.length) return;
+          map.classList.add("loaded");
+          $("credit").textContent = credit;
+        };
         tile.onerror = () => { if (tile.isConnected) { tile.remove(); failed(); } };
         tile.src = `${url}${zoom - less}/${j}/${i}`;
         $("tiles").append(tile);
@@ -118,7 +136,7 @@ function createPlayer(root) {
         for (let i = 0; i <= 8; i++) busy.push([a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8]);
       } else {
         if (a) lines += `<path d="M${a}L${b}" stroke="var(--trail)" stroke-width="2"${t.verdict === "not judged" ? ' stroke-dasharray="2 7"' : ""}/>`;
-        lines += `<circle cx="${b[0]}" cy="${b[1]}" r="2" fill="var(--trail)"/>`;
+        lines += `<circle cx="${b[0]}" cy="${b[1]}" r="2.5" fill="var(--trail)"/>`;
       }
     }
     // The answer key, shown only once the run is over: where the ship really was.
@@ -131,13 +149,15 @@ function createPlayer(root) {
     if (drag) {
       const a = place(data.own.reports[drag.ref]), b = place(drag);
       busy.push(b);
-      key += `<path d="M${a}L${b}" stroke="var(--key, var(--ink))" stroke-dasharray="2 5"/>` + ring(b, 7, "var(--blue)", "#fff");
+      key += `<path d="M${a}L${b}" stroke="var(--key, var(--ink))" stroke-dasharray="2 5"/>` + ring(b, 7, "var(--accent)", "#fff");
     } else if (now) {
-      const flagged = now.verdict === "flagged", color = flagged ? "var(--flag)" : "var(--blue)";
-      if (flagged) key += ring(place(now.from), 5, color, "#fff");
+      const flagged = now.verdict === "flagged", color = flagged ? "var(--flag)" : "var(--accent)";
+      if (flagged) key += ring(place(now.from), 5, color, "#fff") + halo(place(now), 17, color);
+      $("light").setAttribute("transform", `translate(${place(now)})`);
       key += ring(place(now), flagged ? 7 : 4, color, "#fff");
     }
     placeLabels(busy);
+    drawCard(now);
     $("chart").innerHTML = `${namesAndScale()}<g>${lines}${flags}${key}</g><g id="ships"></g>`;
     drawShips();
     drawPanels(tested, now);
@@ -168,8 +188,9 @@ function createPlayer(root) {
     $("ships").innerHTML = data.ships.map(s => {
       const p = position(s, time), [x, y] = place(p), [dx, dy, anchor] = labels[s.ref], z = s.size;
       const hull = `M0 ${-z}Q${z * .5} ${-z * .4} ${z * .42} ${z * .2}V${z * .8}H${-z * .42}V${z * .2}Q${-z * .5} ${-z * .4} 0 ${-z}Z`;
-      const fill = now && now.ship === s.ref ? "var(--blue)" : "var(--ship)";
-      return `<path transform="translate(${x} ${y}) rotate(${p.heading})" d="${hull}" fill="${fill}" stroke="var(--sea)" stroke-width="1.5"/>`
+      const active = now && now.ship === s.ref;
+      const fill = !active ? "var(--ship)" : now.verdict === "flagged" ? "var(--flag)" : "var(--accent)";
+      return (active ? halo([x, y], z * 1.7, fill) : "") + `<path transform="translate(${x} ${y}) rotate(${p.heading})" d="${hull}" fill="${fill}" stroke="var(--sea)" stroke-width="1.5"/>`
         + `<text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}">${s.kind}</text>`;
     }).join("");
     $("clock").textContent = clock(time);
@@ -204,9 +225,7 @@ function createPlayer(root) {
     $("rate").textContent = rate + "×";
     $("seek").max = count;
     $("seek").value = step;
-    $("seek").style.setProperty("--part", step / count * 100 + "%");
-    $("marks").innerHTML = data.events.filter(e => revealed || e.step < step)
-      .map(e => `<i style="left:${(e.step + 1) / count * 100}%"></i>`).join("");
+    drawBars(revealed ? count : step);
 
     const hint = data.own && !data.own.moved && !playing && !revealed;
     const summary = revealed && atEnd && chosen === null;
@@ -218,15 +237,54 @@ function createPlayer(root) {
       : "Press play to test each report";
 
     const latest = Object.fromEntries(tested.map(t => [t.ship, t]));
-    for (const s of data.ships) drawSpeed(s, latest[s.ref]);
+    for (const s of data.ships) {
+      drawSpeed(s, latest[s.ref]);
+      $("dot-" + s.ref).classList.toggle("flagged", tested.some(t => t.ship === s.ref && t.verdict === "flagged"));
+    }
     drawFindings(revealed);
+  }
+
+  // Behind the playback slider: one bar for each report, as high as the speed it needed. The limit
+  // is halfway up. Reports that were not tested yet stay low, so that nothing is given away.
+  function drawBars(known) {
+    const count = data.steps.length;
+    $("marks").innerHTML = `<svg preserveAspectRatio="none" viewBox="0 0 ${count} 100">` + data.steps.map((t, i) => {
+      const judged = i < known && t.speed !== null, high = judged ? Math.max(4, Math.min(100, t.speed / data.limit * 50)) : 3;
+      const color = !judged ? "var(--edge)" : t.verdict === "flagged" ? "var(--flag)" : "var(--accent)";
+      return `<rect x="${i + 0.2}" y="${100 - high}" width=".6" height="${high}" fill="${color}"${i < step ? "" : ' opacity=".4"'}/>`;
+    }).join("") + `<path class="limit" d="M0 50H${count}"/><path class="now" d="M${step} 0V100"/></svg>`;
+  }
+
+  // The evidence for a flag, on the spot nearby where it covers the least.
+  function drawCard(now) {
+    const card = $("card"), [wide, tall] = CARD;
+    card.hidden = !now || now.verdict !== "flagged" || Boolean(drag) || width < 600 || (finished && !playing && chosen === null);
+    if (card.hidden) return;
+    card.innerHTML = `<h2>${ship(now.ship).kind}<em>Flagged</em></h2><dl>`
+      + [["Speed needed", now.shown + " knots"], ["Limit", data.limit + " knots"], ["Distance", now.distance], ["Time between", now.gap]]
+        .map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("") + "</dl>";
+    const a = place(now.from), b = place(now), keep = [];
+    for (let i = 0; i <= 12; i++) keep.push([a[0] + (b[0] - a[0]) * i / 12, a[1] + (b[1] - a[1]) * i / 12]);
+    for (const s of data.ships) { // each ship and its name
+      const [x, y] = place(position(s, time)), [dx, dy, anchor] = labels[s.ref], long = s.kind.length * 8;
+      const left = x + dx - (anchor === "middle" ? long / 2 : anchor === "end" ? long : 0);
+      for (const point of [[x, y], [left, y + dy], [left + long / 2, y + dy], [left + long, y + dy]]) keep.push(point, point);
+    }
+    let best = null;
+    for (let top = 60; top <= height - tall - 60; top += 20) for (let left = 12; left <= width - wide - 12; left += 20) {
+      const covered = keep.filter(([x, y]) => x > left - 24 && x < left + wide + 24 && y > top - 20 && y < top + tall + 20).length;
+      const cost = covered * 1000 + Math.hypot(left + wide / 2 - b[0], top + tall / 2 - b[1]);
+      if (!best || cost < best.cost) best = { cost, left, top };
+    }
+    card.hidden = !best;
+    if (best) { card.style.left = best.left + "px"; card.style.top = best.top + "px"; }
   }
 
   // The scale ends at twice the limit, so the limit is always in the middle.
   function drawSpeed(s, t) {
     const lane = $("lane-" + s.ref), value = $("value-" + s.ref), part = knots => Math.min(100, knots / data.limit * 50) + "%";
     const judged = t && t.speed !== null, flagged = t && t.verdict === "flagged";
-    lane.className = "lane" + (flagged ? " flagged" : "");
+    lane.className = "lane" + (flagged ? " flagged" : t && t === data.steps[step - 1] ? " now" : "");
     value.className = "value" + (flagged ? " flagged" : "");
     lane.querySelector("i").style.width = judged ? part(t.speed) : "0";
     lane.querySelector("u").hidden = !t || t.reported === null;
@@ -376,7 +434,7 @@ function createPlayer(root) {
     $("less").disabled = data.limits && data.limit <= data.limits[0];
     $("more").disabled = data.limits && data.limit >= data.limits[1];
     $("limit-note").textContent = data.limit_note;
-    $("speeds").innerHTML = data.ships.map(s => `<span>${s.kind}</span><div class="lane" id="lane-${s.ref}"><i></i><u></u><s></s></div>`
+    $("speeds").innerHTML = data.ships.map(s => `<span><i class="dot" id="dot-${s.ref}"></i>${s.kind}</span><div class="lane" id="lane-${s.ref}"><i></i><u></u><s></s></div>`
       + `<span class="value" id="value-${s.ref}"></span>`).join("") + `<span></span><span class="axis">limit ${data.limit} knots</span><span></span>`;
     drawCoast();
     drawTiles();

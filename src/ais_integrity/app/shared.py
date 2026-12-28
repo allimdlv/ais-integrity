@@ -5,12 +5,14 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from ais_integrity.app.colors import (ACCENT, CHOSEN_ROW, LINE, ON_ACCENT, PANEL, SOFT)
 from ais_integrity.app.data import ScreenDay
 from ais_integrity.clean import CleanReport
 
 
-# The theme in .streamlit/config.toml does almost all of the styling. Two things have no theme
-# option: less empty space above the title, and hint text dark enough to read.
+# The theme in .streamlit/config.toml does most of the styling. This does what has no theme
+# option: the menu bar, the number tiles, dark text on lime, hint text light enough to read, and less
+# empty space above the title.
 # The home and rules pages are for reading, so their lines don't run the width of a large screen.
 READING_WIDTH = """<style>
 [data-testid="stMainBlockContainer"] { max-width: 1180px; }
@@ -20,11 +22,16 @@ READING_WIDTH = """<style>
 }
 </style>"""
 
-STYLE = """<style>
-[data-testid="stMainBlockContainer"] { padding-top: 4.5rem; }
-[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
-    color: #465561; opacity: 1;
-}
+STYLE = f"""<style>
+[data-testid="stMainBlockContainer"] {{ padding-top: 4.5rem; }}
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {{
+    color: {SOFT}; opacity: 1;
+}}
+[data-testid="stHeader"] {{ background: {PANEL}; border-bottom: 1px solid {LINE}; }}
+[data-testid="stHeader"] a[aria-current="page"] {{ background: {CHOSEN_ROW}; }}
+[data-testid="stHeader"] a[aria-current="page"] * {{ color: {ACCENT}; }}
+[data-testid="stMetric"] {{ background: {PANEL}; }}
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] p {{ color: {ON_ACCENT}; font-weight: 600; }}
 </style>"""
 
 

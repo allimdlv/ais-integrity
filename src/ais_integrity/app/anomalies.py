@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from ais_integrity.app import map as maps
+from ais_integrity.app.colors import ACCENT, FLAG, INK, PAGE, SHIP
 from ais_integrity.app.data import MINUTES_AROUND, ScreenDay
 from ais_integrity.app.shared import cleaning_details, day_caption, picker, street_map_toggle
 from ais_integrity.export import FORMATS
@@ -25,10 +26,10 @@ def _key(meaning: str, color: str, width: int, ring: str = "") -> str:
 
 # The same marks and colors as in map.py.
 MAP_KEY = '<div style="display:flex;flex-wrap:wrap;row-gap:8px">' + "".join([
-    _key("Flagged pair", "#B93C00", 2, ring="#FFFFFF"),
-    _key("Chosen event", "#B93C00", 4, ring="#B93C00"),
-    _key("Chosen ship", "#0B4A7A", 4),
-    _key("All tracks", "#5F8BB0", 2),
+    _key("Flagged pair", FLAG, 2, ring=PAGE),
+    _key("Chosen event", FLAG, 4, ring=FLAG),
+    _key("Chosen ship", ACCENT, 4),
+    _key("All tracks", SHIP, 2),
 ]) + "</div>"
 
 
@@ -44,7 +45,7 @@ def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
     rows = pd.DataFrame({
         "what": ["Reported before", "Reported after", "Needed"],
         "knots": [flag.reported_speed_start_kn, flag.reported_speed_end_kn, flag.speed_kn],
-        "color": ["#0B4A7A", "#0B4A7A", "#B93C00"],
+        "color": [SHIP, SHIP, FLAG],
     })
     # A missing speed must read as missing, not as zero.
     rows["label"] = [f"{round_speed(k, speed_limit):g} knots" if pd.notna(k) else "Not given"
@@ -59,9 +60,9 @@ def speed_chart(flag, speed_limit: float) -> alt.LayerChart:
     # Labels start to the right of both the bar and the limit line, so neither runs through them.
     rows["at"] = rows["knots"].fillna(0).clip(lower=speed_limit)
     labels = base.mark_text(
-        align="left", dx=6, fontSize=14, color="#17232E").encode(x="at:Q", text="label:N")
+        align="left", dx=6, fontSize=14, color=INK).encode(x="at:Q", text="label:N")
     limit = alt.Chart(pd.DataFrame({"knots": [speed_limit]})).mark_rule(
-        color="#17232E", strokeWidth=2).encode(x="knots:Q")
+        color=INK, strokeWidth=2).encode(x="knots:Q")
     return (bars + limit + labels).properties(height=120)
 
 
@@ -142,7 +143,7 @@ def page(day: ScreenDay) -> None:
         st.markdown(f"**Confidence: {alert['confidence']}**  \n{alert['confidence_reason']}")
         st.markdown("**Speed the ship reported, against speed needed**")
         st.altair_chart(speed_chart(largest, limit), width="stretch")
-        st.caption(f"The black line is the {limit:g} knot limit.")
+        st.caption(f"The white line is the {limit:g} knot limit.")
         st.markdown("**Possible causes, in no order of likelihood**\n"
                     + "\n".join(f"- {cause[0].upper()}{cause[1:]}" for cause in POSSIBLE_CAUSES))
         st.caption("The rule can't tell these apart, or say which of the two reports is wrong.")
