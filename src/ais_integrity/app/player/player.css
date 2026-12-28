@@ -1,137 +1,153 @@
+/* The colors are explained in ../colors.py. */
 :host, #app {
-  --ink: #15202b; --soft: #54616d; --line: #dfe3e7; --edge: #86929d; --fill: #e9ecef;
-  --rail: #f6f7f8; --blue: #0b5a94; --flag: #bf3f06; --wash: #fdf1ea;
-  --sea: #e4edf2; --land: #d5d8d3; --ship: #4e6a7f; --trail: #8fa9ba;
+  --ink: #f1f6fa; --soft: #9fb2c1; --line: #2a3947; --edge: #5e7486; --fill: #2a3947;
+  --panel: #17232f; --deep: #0f1a25; --accent: #d9ec4a; --on-accent: #111c05; --chosen: #2f3c36;
+  --flag: #ff4b6e; --flag-text: #ff7c95; --on-flag: #2a0510; --wash: #3a2233;
+  --sea: #04121f; --glow: #0c2c4a; --dots: #6c8aa1; --shore: #2f4557; --ship: #9cc3df; --trail: #9cc3df;
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-#app { display: flex; flex-direction: column; color: var(--ink); background: #fff;
-  font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+#app { display: flex; flex-direction: column; color: var(--ink); background: var(--panel);
+  font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; color-scheme: dark; }
 h2 { font-size: 15px; font-weight: 600; margin: 0; }
 h3 { font-size: 13px; font-weight: 400; color: var(--soft); margin: 14px 0 2px 10px; }
-p { margin: 0; }
+p, dl, dd { margin: 0; }
 ul { list-style: none; margin: 0; padding: 0; }
+em { font-style: normal; }
 button, select, input { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
-:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hint { color: var(--soft); font-size: 14px; }
 
 /* Setting up */
 #setup, #results { padding: 16px; }
-#setup { background: var(--rail); }
 #pick { width: 100%; height: 44px; padding: 0 10px; border: 1px solid var(--edge);
-  border-radius: 8px; background: #fff; font-size: 16px; }
+  border-radius: 8px; background: var(--deep); font-size: 16px; }
 #list { display: none; }
 #list button { display: block; width: 100%; min-height: 32px; padding: 5px 10px; text-align: left;
   border-radius: 6px; }
 #list button:hover { background: var(--fill); }
-#list [aria-current] { background: var(--blue); color: #fff; font-weight: 600; }
+#list [aria-current] { background: var(--chosen); color: var(--accent); font-weight: 600; }
 #about { margin-top: 8px; }
 #rule { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 #rule p { color: var(--soft); font-size: 14px; }
 #limit { display: flex; align-items: center; gap: 4px; margin: 8px 0; }
 #limit b { flex: 1; text-align: center; font-size: 20px; font-weight: 600; }
 #limit button { width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 8px;
-  background: #fff; font-size: 20px; line-height: 1; }
+  font-size: 20px; line-height: 1; }
 #limit button:hover:enabled { background: var(--fill); }
 button:disabled { opacity: .35; cursor: default; }
 
 /* The map */
-#map { position: relative; scroll-margin-top: 3.75rem; height: 44vh; min-height: 280px; background: var(--sea);
-  overflow: hidden; }
+#map { position: relative; scroll-margin-top: 3.75rem; height: 44vh; min-height: 280px; overflow: hidden;
+  background: radial-gradient(60% 70% at 45% 60%, var(--glow), #061a2d 55%, var(--sea)); }
 #coast, #tiles, #chart { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dots { fill: var(--dots); opacity: .46; }
+.dots.near { fill: #c5e2f7; opacity: .6; }
 #tiles img { position: absolute; max-width: none; }
-/* Fade the public maps a little, so that the ships stand out. */
-#map.aerial, #map.chart { background: #fff; }
-#map.aerial #tiles { opacity: .82; }
-#map.chart #tiles { opacity: .6; }
-#map.aerial { --trail: #fff; --ship: #15202b; --place: #fff; }
-#map.aerial #chart { --flag: #ff5f1f; --key: #fff; }
-#map.chart { --trail: #4e6a7f; --ship: #2c4356; }
-#chart text { font-size: 13px; fill: var(--ink); stroke: var(--sea); stroke-width: 4px;
+/* Darken the public maps, so that the ships stand out. */
+#map.aerial, #map.chart { --ship: #fff; --trail: #d6ebfa; background: var(--sea); }
+#map.loaded #coast { visibility: hidden; }
+#map.aerial #tiles { opacity: .62; }
+#map.chart #tiles { opacity: .42; }
+#chart text { font-size: 13px; font-weight: 600; fill: var(--ink); stroke: var(--sea); stroke-width: 4px;
   paint-order: stroke; }
-#chart text.place { fill: var(--soft); stroke: var(--place, var(--land)); }
+#chart text.place { font-weight: 500; fill: #c3d2de; stroke-width: 6px; }
 #top { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap;
   gap: 8px; pointer-events: none; }
-#top span, #credit { background: #fff; border-radius: 6px; padding: 4px 9px; }
+#top span, #credit { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; }
 #top span:empty { display: none; }
 #clock { font-weight: 600; }
-#working.flagged { background: var(--flag); color: #fff; }
+#working.flagged { background: var(--flag); border-color: var(--flag); color: var(--on-flag); font-weight: 600; }
 #credit { position: absolute; right: 12px; bottom: 12px; font-size: 13px; pointer-events: none; }
-#backgrounds { display: flex; margin: 12px 16px; background: #fff; border: 1px solid var(--edge); border-radius: 8px;
-  overflow: hidden; }
+#backgrounds { display: flex; margin: 12px 16px; background: var(--panel); border: 1px solid var(--edge);
+  border-radius: 8px; overflow: hidden; }
 #backgrounds button { flex: 1; min-height: 44px; padding: 0 12px; font-size: 14px; }
 #backgrounds button:not([aria-pressed="true"]):hover { background: var(--fill); }
-#backgrounds [aria-pressed="true"] { background: var(--ink); color: #fff; }
+#backgrounds [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 #backgrounds button:focus-visible { outline-offset: -4px; }
+#backgrounds [aria-pressed="true"]:focus-visible { outline-color: var(--on-accent); }
+
+/* The evidence for a flag. The sizes match CARD in player.js. */
+#card { position: absolute; width: 252px; height: 164px; padding: 12px; pointer-events: none;
+  background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 12px 32px #0008; }
+#card h2 { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+#card em { font-size: 13px; padding: 1px 9px; border-radius: 99px; background: var(--wash); color: var(--flag-text); }
+#card dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+#card dl div { background: var(--deep); border-radius: 6px; padding: 5px 9px; }
+#card dt { font-size: 13px; color: var(--soft); }
+#card dd { font-weight: 600; white-space: nowrap; }
+#card div:first-child dd { color: var(--flag-text); }
 
 /* Faking a position. Only the handles take touches, so a phone can still scroll over the map. */
 #handles button { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px;
-  border: 2px dashed var(--blue); border-radius: 50%; background: none;
+  border: 2px dashed var(--accent); border-radius: 50%; background: none;
   cursor: grab; touch-action: none; }
 #handles button:hover, #handles button[aria-pressed="true"] { border-style: solid; }
 #handles button:active { cursor: grabbing; }
-#map.aerial #handles button { border-color: #fff; }
 
 /* Playing */
-#bar { display: flex; align-items: center; gap: 6px; padding: 10px 16px;
+#bar { display: flex; align-items: center; gap: 6px; padding: 12px 16px;
   border-bottom: 1px solid var(--line); }
 #bar button { flex: none; height: 44px; min-width: 40px; border-radius: 8px; display: grid;
   place-items: center; }
 #bar button:hover:enabled { background: var(--fill); }
 #bar svg { width: 20px; height: 20px; fill: currentColor; }
-#bar #run { width: 48px; height: 48px; border-radius: 50%; background: var(--blue); color: #fff; }
-#bar #run:hover { background: var(--ink); }
-#track { position: relative; flex: 1; height: 44px; margin: 0 6px; }
-#seek { appearance: none; position: absolute; inset: 0; width: 100%; height: 44px; margin: 0;
-  background: none; cursor: pointer; }
-#seek::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background:
-  linear-gradient(var(--ink), var(--ink)) 0 / var(--part, 0%) 100% no-repeat, var(--fill); }
-#seek::-moz-range-track { height: 6px; border-radius: 3px; background:
-  linear-gradient(var(--ink), var(--ink)) 0 / var(--part, 0%) 100% no-repeat, var(--fill); }
-#seek::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -5px;
-  border-radius: 50%; background: var(--ink); border: 2px solid #fff; }
-#seek::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: var(--ink);
-  border: 2px solid #fff; }
+#bar #run { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+#bar #run:hover { background: #e8f77a; }
+#track { position: relative; flex: 1; height: 64px; margin: 0 6px; border-radius: 4px; }
+#track:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
+/* The slider itself is invisible. The bars behind it show where it is. */
+#seek { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+  opacity: 0; cursor: pointer; }
+#seek::-webkit-slider-runnable-track { height: 100%; }
+#seek::-webkit-slider-thumb { appearance: none; width: 16px; height: 100%; }
+#seek::-moz-range-thumb { width: 16px; height: 100%; border: 0; }
 #marks { position: absolute; inset: 0 8px; pointer-events: none; }
-#marks i { position: absolute; top: 8px; width: 3px; height: 9px; margin-left: -1.5px;
-  border-radius: 2px; background: var(--flag); }
+#marks svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#marks path { stroke: #fff; vector-effect: non-scaling-stroke; }
+#marks .limit { stroke-opacity: .6; stroke-dasharray: 2 4; }
+#marks .now { stroke-width: 2; }
 
 /* Results */
 #speeds { display: grid; grid-template-columns: auto minmax(0, 1fr) 62px; gap: 0 12px;
   align-items: center; margin: 8px 0 6px; }
 #speeds > span { white-space: nowrap; }
+.dot { display: inline-block; width: 9px; height: 9px; margin: 0 11px 1px 4px; border-radius: 50%;
+  background: var(--ship); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ship) 22%, transparent); }
+.dot.flagged { background: var(--flag); box-shadow: 0 0 0 4px color-mix(in srgb, var(--flag) 30%, transparent); }
 .value { text-align: right; }
-.value.flagged { color: var(--flag); font-weight: 600; }
+.value.flagged { color: var(--flag-text); font-weight: 600; }
 .lane { position: relative; height: 32px; }
 .lane::before { content: ""; position: absolute; inset: 11px 0; border-radius: 2px;
-  background: var(--fill); }
+  background: var(--deep); }
 .lane i { position: absolute; left: 0; top: 11px; width: 0; height: 10px; border-radius: 2px;
   background: var(--ship); transition: width .3s; }
+.lane.now i { background: var(--accent); }
 .lane.flagged i { background: var(--flag); }
 .lane u { position: absolute; top: 7px; width: 3px; height: 18px; margin-left: -1px;
-  border-radius: 1px; background: var(--ink); }
+  border-radius: 1px; background: #fff; }
 .lane s { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px dashed var(--edge); }
 .axis { text-align: center; font-size: 13px; color: var(--soft); }
 #found { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 #totals { display: flex; gap: 24px; margin: 10px 0; }
-#totals b { display: block; font-size: 30px; font-weight: 600; line-height: 1.1; }
+#totals b { display: block; font-size: 30px; font-weight: 600; line-height: 1.1; color: var(--accent); }
 #totals span { font-size: 14px; color: var(--soft); }
 #empty { margin-top: 4px; }
 #note { margin-top: 12px; }
 #note:empty { display: none; }
-#findings { margin: 8px -10px 0; }
-#findings button { display: block; width: 100%; min-height: 44px; margin-bottom: 2px;
-  padding: 10px; border-radius: 8px; text-align: left; }
-#findings button:hover { background: var(--rail); }
-#findings [aria-current] { background: var(--wash); }
+#findings { margin-top: 10px; }
+#findings button { display: block; width: 100%; min-height: 44px; margin-bottom: 8px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--deep); text-align: left; }
+#findings button:hover { border-color: var(--edge); }
+#findings [aria-current] { background: var(--wash); border-color: var(--flag); }
 #findings b { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
-#findings em { flex: none; font-style: normal; }
+#findings em { flex: none; }
+#findings em.wrong { color: var(--flag-text); }
+#findings span { display: block; font-size: 14px; color: var(--soft); }
 #earth, #reset { width: 100%; min-height: 44px; margin-top: 8px; border: 1px solid var(--edge);
   border-radius: 8px; }
-#earth:hover, #reset:hover { background: var(--rail); }
-#findings em.wrong { color: var(--flag); }
-#findings span { display: block; font-size: 14px; color: var(--soft); }
+#earth:hover, #reset:hover { background: var(--fill); }
 
 @media (min-width: 900px) {
   /* The app's own menu bar above is 3.75rem high. */
@@ -144,7 +160,7 @@ button:disabled { opacity: .35; cursor: default; }
   #rule { margin: 16px 10px 0; }
   #stage { display: flex; flex-direction: column; position: relative; }
   /* Over the map, above the credit line and the playback bar. */
-  #backgrounds { position: absolute; right: 12px; bottom: 116px; margin: 0; }
+  #backgrounds { position: absolute; right: 12px; bottom: 140px; margin: 0; }
   #backgrounds button { min-height: 36px; }
   #map { flex: 1; height: auto; min-height: 0; }
   #bar { border: 0; border-top: 1px solid var(--line); }
@@ -156,6 +172,6 @@ button:disabled { opacity: .35; cursor: default; }
   #setup { display: contents; }
   #pick, #about { margin: 12px 16px 0; width: auto; }
   #about { margin-bottom: 12px; }
-  #rule { order: 1; margin: 0; padding: 16px; background: var(--rail); }
+  #rule { order: 1; margin: 0; padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .lane i { transition: none; } }

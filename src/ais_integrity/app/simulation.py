@@ -160,9 +160,14 @@ def player_steps(tested: pd.DataFrame, limit: float) -> list[dict]:
             "reported": step.reported_speed_kn if pd.notna(step.reported_speed_kn) else None,
             "speed": step.speed_kn if judged else None,
             "shown": f"{round_speed(step.speed_kn, limit):g}" if judged else None,
-            "working": _working(step, limit),
+            "distance": f"{step.distance_nm:.2f} nm" if judged else None,
+            "gap": _gap(step) if judged else None, "working": _working(step, limit),
         })
     return steps
+
+
+def _gap(step) -> str:
+    return f"{step.gap_s:.0f} s" if step.gap_s else "0 s, counted as 1"
 
 
 def _working(step, limit: float) -> str:
@@ -170,8 +175,7 @@ def _working(step, limit: float) -> str:
         return "first report, nothing to compare"
     if step.verdict == "not judged":
         return f"silent for {step.gap_s / 60:.1f} minutes, too long to judge"
-    gap = f"{step.gap_s:.0f} s" if step.gap_s else "0 s, counted as 1,"
-    return f"{step.distance_nm:.2f} nm in {gap} needs {round_speed(step.speed_kn, limit):g} knots"
+    return f"{step.distance_nm:.2f} nm in {_gap(step)}{'' if step.gap_s else ','} needs {round_speed(step.speed_kn, limit):g} knots"
 
 
 def player_events(tested: pd.DataFrame, limit: float, kinds: dict[str, str]) -> list[dict]:
